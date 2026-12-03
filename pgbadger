@@ -6133,6 +6133,11 @@ sub convert_time
 
 	return '0ms' if (!$time);
 
+	# Round to the microsecond before splitting into units so that
+	# the rounding can not overflow into the next unit (ex: 1000ms)
+	$time = sprintf("%.3f", $time);
+	return '0ms' if ($time == 0);
+
 	my $days = int($time / 86400000);
 	$time -= ($days * 86400000);
 	my $hours = int($time / 3600000);
@@ -6141,21 +6146,28 @@ sub convert_time
 	$time -= ($minutes * 60000);
 	my $seconds = int($time / 1000);
 	$time -= ($seconds * 1000);
-	my $milliseconds = sprintf("%.3d", $time);
+
+	my $milliseconds = '';
+	if ($days || $hours || $minutes) {
+		# Milliseconds are not shown above one minute
+		$milliseconds = '';
+	} elsif ($seconds) {
+		# Above one second, only show whole milliseconds
+		$milliseconds = int($time);
+	} else {
+		# Below one second, keep 3 digits after the decimal
+		# point so that sub-millisecond durations are not
+		# rounded to zero, then remove trailing zeros.
+		$milliseconds = sprintf("%.3f", $time);
+		$milliseconds =~ s/0+$//;
+		$milliseconds =~ s/\.$//;
+	}
+	$milliseconds = ($milliseconds eq '' || $milliseconds == 0) ? '' : $milliseconds . 'ms';
 
 	$days    = $days < 1    ? '' : $days . 'd';
 	$hours   = $hours < 1   ? '' : $hours . 'h';
 	$minutes = $minutes < 1 ? '' : $minutes . 'm';
 	$seconds = $seconds < 1 ? '' : $seconds . 's';
-	$milliseconds = $milliseconds < 1 ? '' : $milliseconds . 'ms';
-
-	if ($days || $hours || $minutes) {
-		$milliseconds = '';
-	} elsif ($seconds) {
-		$milliseconds =~ s/\.\d+//;
-	}
-	$milliseconds =~ s/^[0]+// if ($milliseconds !~ /\./);
-
 
 	$time = $days . $hours . $minutes . $seconds . $milliseconds;
 	$time = '0ms' if ($time eq '');
@@ -6455,7 +6467,7 @@ Average size of temporary files: $fmt_temp_avsize
 		my $tot_session_duration = &convert_time($session_info{$curdb}{duration});
 		my $avg_queries = &comma_numbers(int($overall_stat{$curdb}{'queries_number'}/$session_info{$curdb}{count}));
 		my $q_duration = $overall_stat{$curdb}{'queries_duration'}{'execute'}+($overall_stat{$curdb}{'queries_duration'}{'prepare'}||0)+($overall_stat{$curdb}{'queries_duration'}{'bind'}||0);
-		my $avg_duration = &convert_time(int($q_duration/$session_info{$curdb}{count}));
+		my $avg_duration = &convert_time($q_duration/$session_info{$curdb}{count});
 		my $avg_idle_time = &convert_time( ($session_info{$curdb}{duration} - $q_duration) / ($session_info{$curdb}{count} || 1) );
 		$avg_idle_time = 'n/a' if (!$session_info{$curdb}{count});
 
@@ -7731,7 +7743,7 @@ sub print_overall_statistics
 		$query_peak_date = $_ if ($query_peak);
 		last;
 	}
-	my $avg_duration = &convert_time(int($q_duration/($session_info{$curdb}{count} || 1)));
+	my $avg_duration = &convert_time($q_duration/($session_info{$curdb}{count} || 1));
 	my $fmt_errors = &comma_numbers($overall_stat{$curdb}{'errors_number'});
 	my $fmt_unique_error = &comma_numbers(scalar keys %{$error_info{$curdb}});
 	my $autovacuum_count = &comma_numbers($autovacuum_info{$curdb}{count});
@@ -7885,8 +7897,8 @@ sub print_general_activity
 			{
 				$cur_period_info{$curdb}{count} += ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{count} || 0);
 				$cur_period_info{$curdb}{duration} += ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{duration} || 0);
-				$cur_period_info{$curdb}{min} = $per_minute_info{$curdb}{$d}{$h}{$m}{query}{min} if (!exists $cur_period_info{$curdb}{min} || ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{min} < $cur_period_info{$curdb}{min}));
-				$cur_period_info{$curdb}{max} = $per_minute_info{$curdb}{$d}{$h}{$m}{query}{max} if (!exists $cur_period_info{$curdb}{max} || ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{max} > $cur_period_info{$curdb}{max}));
+				$cur_period_info{$curdb}{min} = $per_minute_info{$curdb}{$d}{$h}{$m}{query}{min} if (defined $per_minute_info{$curdb}{$d}{$h}{$m}{query}{min} && (!exists $cur_period_info{$curdb}{min} || ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{min} < $cur_period_info{$curdb}{min})));
+				$cur_period_info{$curdb}{max} = $per_minute_info{$curdb}{$d}{$h}{$m}{query}{max} if (defined $per_minute_info{$curdb}{$d}{$h}{$m}{query}{max} && (!exists $cur_period_info{$curdb}{max} || ($per_minute_info{$curdb}{$d}{$h}{$m}{query}{max} > $cur_period_info{$curdb}{max})));
 				push(@{$all_query_duration{'query'}}, $per_minute_info{$curdb}{$d}{$h}{$m}{query}{duration}||0);
 
 				foreach my $a (@SQL_ACTION)
@@ -18799,6 +18811,7 @@ sub normalize_error
 	$orig_query =~ s/(database) (?:.*)? (must be vacuumed within) \d+ (transactions)/$1 "..." $2 ... $3/;
 	$orig_query =~ s/(logical decoding found consistent point at).*/$1 "..."/;
 	$orig_query =~ s/(starting logical decoding for slot).*/$1 "..."/;
+	$orig_query =~ s/( out of memory).*/$1 "..."/;
 
 	# Need more normalization stuff here
 	return $orig_query;
