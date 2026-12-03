@@ -157,11 +157,15 @@ SYNOPSIS
         --explain-url URL      : use it to override the url of the graphical explain
                                  tool. Default: https://explain.depesz.com/
         --histogram-query VAL  : use custom inbound for query times histogram.
-                                Default inbound in milliseconds:
-                             0,1,5,10,25,50,100,500,1000,10000
+                                Default inbound in milliseconds, leading and
+                                trailing empty ranges are not reported:
+                             0,1,2,5,10,25,50,100,250,500,1000,2500,5000,10000,
+                             30000,60000,300000,600000,1800000,3600000
         --histogram-session VAL: use custom inbound for session times histogram.
-                                Default inbound in milliseconds:
-                             0,500,1000,30000,60000,600000,1800000,3600000,28800000
+                                Default inbound in milliseconds, leading and
+                                trailing empty ranges are not reported:
+                             0,500,1000,5000,10000,30000,60000,300000,600000,
+                             1800000,3600000,7200000,14400000,28800000,86400000
         --include-file filename: path of the file that contains each regex to the
                                  queries to include from the report. One regex per
                                  line.

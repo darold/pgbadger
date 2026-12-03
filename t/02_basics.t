@@ -44,7 +44,7 @@ $ret = `perl pgbadger -q --outdir '.' -o $TEXT -o $JSON -o - -x json $LOG > t/re
 my $ret2 = `stat --printf='%s' t/ret.json $TEXT $JSON`;
 chomp($ret);
 chomp($ret2);
-ok( $? == 0 && $ret2 eq '13545016627135450', "Multiple output format '$ret2' = '13545016627135450'");
+ok( $? == 0 && $ret2 eq '13546416627135464', "Multiple output format '$ret2' = '13546416627135464'");
 
 `perl pgbadger -q -o /tmp/syslog.html $SYSLOG`;
 $ret = `perl pgbadger -q -o - $SYSLOG`;
