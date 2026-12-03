@@ -355,6 +355,14 @@ SYNOPSIS
 
         pgbadger -f jsonlog -o cnpg_out.html cnpg.log
 
+    pgBadger also supports logs of Azure Database for PostgreSQL archived to
+    a storage account through Diagnostic Settings (PT1H.json files). They
+    are autodetected, give the log_line_prefix configured on the server to
+    extract user, database, client and application information from the
+    messages:
+
+        pgbadger -p '%m [%p]: [%l-1] xact=%x,user=%u,db=%d,client=%h, app=%a' -o azure_out.html PT1H.json
+
     To create a cumulative report over a month use command:
 
         pgbadger --month-report 2919-05 /path/to/incremental/reports/

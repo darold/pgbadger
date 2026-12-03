@@ -2523,6 +2523,13 @@ pgBadger also supports logs produced by CloudNativePG Postgres operator for Kube
 
     pgbadger -f jsonlog -o cnpg_out.html cnpg.log
 
+pgBadger also supports logs of Azure Database for PostgreSQL archived to a
+storage account through Diagnostic Settings (PT1H.json files). They are
+autodetected, give the log_line_prefix configured on the server to extract
+user, database, client and application information from the messages:
+
+    pgbadger -p '%m [%p]: [%l-1] xact=%x,user=%u,db=%d,client=%h, app=%a' -o azure_out.html PT1H.json
+
 To create a cumulative report over a month use command:
 
     pgbadger --month-report 2919-05 /path/to/incremental/reports/
@@ -4981,6 +4988,9 @@ sub parse_jsonlog_input
 	# This is Azure json log input
 	return parse_jsonazure_input($str) if ($str =~ /"record_application_name_s"/);
 
+	# This is Azure Diagnostic Settings json log input (PT1H.json blob)
+	return parse_jsonazure_diag_input($str) if ($str =~ /"category":\s*"PostgreSQLLogs"/ && $str =~ /"properties":\s*\{/);
+
 	# This is CloudNativePG json log input
 	return parse_jsoncnpg_input($str) if ($str =~ /"logging_pod"/);
 
@@ -5194,6 +5204,87 @@ sub parse_jsonazure_input
 	# Backend type information
 	if ($str =~ m/"record_backend_type_s":\s*"(.*?)"(?:,\s*"|\})/) {
 		$infos{'t_backend_type'} = $1;
+	}
+
+	return %infos;
+}
+
+# Extract the raw value of a string key from a json line, escaped
+# characters are kept except unicode escapes (\uXXXX) and \/
+sub get_json_string
+{
+	my ($str, $key) = @_;
+
+	return if ($str !~ m/"$key":\s*"((?:[^"\\]|\\.)*)"/s);
+	my $val = $1;
+	$val =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
+	$val =~ s/\\\//\//g;
+
+	return $val;
+}
+
+sub parse_jsonazure_diag_input
+{
+	my $str = shift;
+
+	my %infos = ();
+
+	# json format of Azure Database for PostgreSQL logs sent to a
+	# storage account through Diagnostic Settings (one record per line):
+	# ------------------------------------------------------------------
+	# { "properties": {
+	#       "timestamp": "2023-08-17 10:00:08.450 UTC",
+	#       "processId": 28218,
+	#       "errorLevel": "LOG",
+	#       "sqlerrcode": "00000",
+	#       "message": "<log_line_prefix>LOG:  <message>",
+	#       "detail": "parameters: $1 = 'FR', $2 = '0201752211'"
+	#   },
+	#   "time": "...", "resourceId": "...", "location": "...",
+	#   "category": "PostgreSQLLogs", "operationName": "LogEvent" }
+	#
+	# The message holds the full log line with the log_line_prefix so
+	# it is returned in t_textPayload to be parsed with the --prefix
+	# given at command line. The other properties are used as fallback
+	# when the prefix does not match.
+
+	if ($str =~ m/"timestamp":\s*"(\d+)-(\d+)-(\d+).(\d+):(\d+):(\d+)/)
+	{
+		$infos{'t_year'} = $1;
+		$infos{'t_month'} = $2;
+		$infos{'t_day'} = $3;
+		$infos{'t_hour'} = $4;
+		$infos{'t_min'} = $5;
+		$infos{'t_sec'} = $6;
+		$infos{'t_timestamp'} = "$infos{'t_year'}-$infos{'t_month'}-$infos{'t_day'} $infos{'t_hour'}:$infos{'t_min'}:$infos{'t_sec'}";
+		$infos{'t_time'} = "$infos{'t_hour'}:$infos{'t_min'}:$infos{'t_sec'}";
+	}
+	$infos{'t_host'} = 'jsonlog'; # this unused variable is used to store format information when log format is not syslog
+
+	if ($str =~ m/"processId":\s*"?(\d+)/) {
+		$infos{'t_pid'} = $1;
+	}
+	if ($str =~ m/"errorLevel":\s*"([^"]*)"/) {
+		$infos{'t_loglevel'} = $1;
+	}
+	if ($str =~ m/"sqlerrcode":\s*"([^"]*)"/) {
+		$infos{'t_sqlstate'} = $1;
+	}
+
+	my $msg = get_json_string($str, 'message');
+	if (defined $msg)
+	{
+		$infos{'t_textPayload'} = $msg;
+		# Fallback when the log_line_prefix does not match: the
+		# message is what follows the error level
+		$infos{'t_query'} = $msg;
+		$infos{'t_query'} =~ s/^.*?\Q$infos{'t_loglevel'}\E:  // if ($infos{'t_loglevel'});
+	}
+
+	foreach my $k ('detail', 'hint', 'context', 'statement')
+	{
+		my $val = get_json_string($str, $k);
+		$infos{"t_$k"} = unescape_jsonlog($val) if (defined $val && $val ne '');
 	}
 
 	return %infos;
@@ -19008,6 +19099,11 @@ sub search_log_format
 	}
 	# cnpg lines
 	elsif ($line =~ /"logging_pod":\s*.+"record":/)
+	{
+		$fmt = 'jsonlog';
+	}
+	# Azure Diagnostic Settings lines
+	elsif ($line =~ /"category":\s*"PostgreSQLLogs"/ && $line =~ /"properties":\s*\{/)
 	{
 		$fmt = 'jsonlog';
 	}
