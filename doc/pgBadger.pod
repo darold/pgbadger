@@ -499,6 +499,10 @@ and on RPM-like system using:
 
 	sudo yum install perl-JSON-XS
 
+or on openSUSE using:
+
+	sudo zypper install perl-JSON-XS
+
 Compressed log file format is autodetected from the file extension. If pgBadger finds
 a gz extension, it will use the zcat utility; with a bz2 extension, it will use bzcat;
 with lz4, it will use lz4cat; with zst, it will use zstdcat; if the file extension
