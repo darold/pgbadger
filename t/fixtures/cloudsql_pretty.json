@@ -1,0 +1,191 @@
+[
+  {
+    "textPayload": "2025-12-03 01:20:03.450 UTC [181661]: [41-1] db=shop-production,user=app,host=10.0.0.70 LOG:  temporary file: path \"base/pgsql_tmp/pgsql_tmp181661.0.fileset/o0of8.p0.0\", size 1048576",
+    "insertId": "s=00000000000000000000000000000000;i=78aef;b=0;m=0;t=0;x=0@a0",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.451100Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:03.450 UTC [181661]: [42-1] db=shop-production,user=app,host=10.0.0.70 STATEMENT:  SELECT COUNT(*) AS \"count_all\", \"issues\".\"kind\" AS \"issues_kind\" FROM \"issues\" INNER JOIN \"items\" ON \"items\".\"id\" = \"issues\".\"item_id\" WHERE \"issues\".\"resolution\" = $1 GROUP BY \"issues\".\"kind\"",
+    "insertId": "s=00000000000000000000000000000000;i=78af0;b=0;m=0;t=0;x=0@a1",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.451200Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:03.451 UTC [181661]: [43-1] db=shop-production,user=app,host=10.0.0.70 LOG:  temporary file: path \"base/pgsql_tmp/pgsql_tmp181661.0.fileset/o1of8.p0.0\", size 1048576",
+    "insertId": "s=00000000000000000000000000000000;i=78af1;b=0;m=0;t=0;x=0@a2",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.452100Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:03.451 UTC [181661]: [44-1] db=shop-production,user=app,host=10.0.0.70 STATEMENT:  SELECT COUNT(*) AS \"count_all\", \"issues\".\"kind\" AS \"issues_kind\" FROM \"issues\" INNER JOIN \"items\" ON \"items\".\"id\" = \"issues\".\"item_id\" WHERE \"issues\".\"resolution\" = $1 GROUP BY \"issues\".\"kind\"",
+    "insertId": "s=00000000000000000000000000000000;i=78af2;b=0;m=0;t=0;x=0@a3",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.452200Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:03.451 UTC [181661]: [45-1] db=shop-production,user=app,host=10.0.0.70 LOG:  temporary file: path \"base/pgsql_tmp/pgsql_tmp181661.0.fileset/i7of8.p2.0\", size 1343488",
+    "insertId": "s=00000000000000000000000000000000;i=78af3;b=0;m=0;t=0;x=0@a4",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.452300Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:03.451 UTC [181661]: [46-1] db=shop-production,user=app,host=10.0.0.70 STATEMENT:  SELECT COUNT(*) AS \"count_all\", \"issues\".\"kind\" AS \"issues_kind\" FROM \"issues\" INNER JOIN \"items\" ON \"items\".\"id\" = \"issues\".\"item_id\" WHERE \"issues\".\"resolution\" = $1 GROUP BY \"issues\".\"kind\"",
+    "insertId": "s=00000000000000000000000000000000;i=78af4;b=0;m=0;t=0;x=0@a5",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:03.452400Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:03.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:04.100 UTC [181661]: [47-1] db=shop-production,user=app,host=10.0.0.70 LOG:  duration: 1520.250 ms  statement: SELECT COUNT(*) AS \"count_all\", \"issues\".\"kind\" AS \"issues_kind\" FROM \"issues\" INNER JOIN \"items\" ON \"items\".\"id\" = \"issues\".\"item_id\" WHERE \"issues\".\"resolution\" = $1 GROUP BY \"issues\".\"kind\"",
+    "insertId": "s=00000000000000000000000000000000;i=78af5;b=0;m=0;t=0;x=0@a6",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:04.101000Z",
+    "severity": "INFO",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:04.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:05.000 UTC [181700]: [3-1] db=shop-production,user=app,host=10.0.0.70 ERROR:  column \"foo\" does not exist at character 8",
+    "insertId": "s=00000000000000000000000000000000;i=78af6;b=0;m=0;t=0;x=0@a7",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:05.001000Z",
+    "severity": "ERROR",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:05.377411080Z"
+  },
+  {
+    "textPayload": "2025-12-03 01:20:05.000 UTC [181700]: [4-1] db=shop-production,user=app,host=10.0.0.70 STATEMENT:  SELECT foo FROM \"items\";",
+    "insertId": "s=00000000000000000000000000000000;i=78af7;b=0;m=0;t=0;x=0@a8",
+    "resource": {
+      "type": "cloudsql_database",
+      "labels": {
+        "region": "europe-west2",
+        "database_id": "my-project:my-db",
+        "project_id": "my-project"
+      }
+    },
+    "timestamp": "2025-12-03T01:20:05.001100Z",
+    "severity": "ERROR",
+    "labels": {
+      "LOG_BUCKET_NUM": "34",
+      "PROJECT_NUMBER": "123456789012",
+      "INSTANCE_UID": "12-00000000-0000-0000-0000-000000000000"
+    },
+    "logName": "projects/my-project/logs/cloudsql.googleapis.com%2Fpostgres.log",
+    "receiveTimestamp": "2025-12-03T01:20:05.377411080Z"
+  }
+]

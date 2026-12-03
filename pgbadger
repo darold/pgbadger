@@ -1830,7 +1830,7 @@ foreach my $logfile ( @given_log_files )
 	{
 
 		# Create multiple processes to parse one log file by chunks of data
-		my @chunks = split_logfile($logfile, $file_size{$logfile_orig}, ($fmt eq 'pgbouncer') ? $pgb_saved_last_line{current_pos} : $saved_last_line{current_pos});
+		my @chunks = split_logfile($logfile, $file_size{$logfile_orig}, ($fmt eq 'pgbouncer') ? $pgb_saved_last_line{current_pos} : $saved_last_line{current_pos}, $fmt);
 		&logmsg('DEBUG', "The following boundaries will be used to parse file $logfile, " . join('|', @chunks));
 		for (my $i = 0; $i < $#chunks; $i++)
 		{
@@ -2518,6 +2518,13 @@ the log format use `jsonlog`:
 
 This is the same as with the jsonlog extension, the json format is different
 but pgBadger can parse both formats.
+
+Google Cloud Logging exports of CloudSQL and AlloyDB logs are supported with
+one entry per line (log sink) or as a json array pretty-printed on multiple
+lines (Logs Explorer download or `gcloud logging read --format=json`). Give
+the log_line_prefix to extract all information from the textPayload:
+
+    pgbadger -p '%m [%p]: [%l-1] db=%d,user=%u ' -o alloydb_out.html alloydb.json
 
 pgBadger also supports logs produced by CloudNativePG Postgres operator for Kubernetes:
 
@@ -3866,6 +3873,9 @@ sub process_file
 	# Set some boolean to gain speed
 	my $is_json_log = 0;
 	$is_json_log = 1 if ($fmt =~ /jsonlog/);
+	# Used to rebuild json entries pretty-printed on multiple lines
+	my $json_entry = '';
+	my $json_depth = 0;
 	my $is_syslog = 0;
 	$is_syslog = 1 if ($fmt =~ /syslog|logplex/);
 
@@ -4294,6 +4304,7 @@ sub process_file
 			last if ($terminate);
 
 			# Get current size/offset in the log file
+			my $line_start_offset = $current_offset;
 			$cursize += length($line) + (&get_eol_length() - 1);
 			$current_offset += length($line) + (&get_eol_length() - 1);
 
@@ -4313,6 +4324,28 @@ sub process_file
 			chomp($line);
 			$nlines++;
 			next if (!$line);
+
+			# Json arrays exported from Google Cloud Logging (CloudSQL,
+			# AlloyDB) are pretty-printed on multiple lines, rebuild each
+			# entry on a single line before parsing it.
+			if ($is_json_log && ($json_depth > 0 || $line !~ /^\s*\{.*\}\s*,?\s*$/))
+			{
+				# This entry starts after the end of our chunk of data
+				last if ($json_depth == 0 && $stop_offset > 0 && $line_start_offset >= $stop_offset);
+				# Count braces outside of json strings
+				(my $tmp = $line) =~ s/"(?:[^"\\]|\\.)*"//g;
+				my $depth = $json_depth + ($tmp =~ tr/{//) - ($tmp =~ tr/}//);
+				# Array delimiters or line outside of an entry
+				next if ($json_depth == 0 && $depth <= 0);
+				$line =~ s/^\s+//;
+				$json_entry .= (($json_entry ne '') ? ' ' : '') . $line;
+				$json_depth = $depth;
+				next if ($json_depth > 0);
+				$line = $json_entry;
+				$line =~ s/,\s*$//;
+				$json_entry = '';
+				$json_depth = 0;
+			}
 
 			&update_progress_bar($tmpoutfile, $nlines, $stop_offset, $totalsize, \$cursize, \$old_queries_count, \$old_errors_count, $fmt);
 
@@ -4349,6 +4382,8 @@ sub process_file
 					}
 					delete $prefix_vars{'t_textPayload'};
 					$prefix_vars{'t_query'} = unescape_jsonlog($prefix_vars{'t_query'});
+					# AlloyDB adds the source code location after the error level
+					$prefix_vars{'t_query'} =~ s/^\[[\w\-]+\.c:\d+\]\s+//;
 
 					$prefix_vars{'t_pid'} = $prefix_vars{'t_session_id'} if ($use_sessionid_as_pid);
 
@@ -4994,6 +5029,9 @@ sub parse_jsonlog_input
 	# This is CloudNativePG json log input
 	return parse_jsoncnpg_input($str) if ($str =~ /"logging_pod"/);
 
+	# This is a Google Cloud Logging entry (CloudSQL, AlloyDB)
+	return parse_jsongcp_input($str) if ($str =~ /"textPayload":/ && $str =~ /"(?:insertId|logName)":/);
+
 	my %infos = ();
 
 	# json columns information from jsonlog extension:
@@ -5285,6 +5323,69 @@ sub parse_jsonazure_diag_input
 	{
 		my $val = get_json_string($str, $k);
 		$infos{"t_$k"} = unescape_jsonlog($val) if (defined $val && $val ne '');
+	}
+
+	return %infos;
+}
+
+sub parse_jsongcp_input
+{
+	my $str = shift;
+
+	my %infos = ();
+
+	# Google Cloud Logging LogEntry of CloudSQL or AlloyDB for PostgreSQL,
+	# from a log sink (one entry per line) or exported from Logs Explorer
+	# or "gcloud logging read --format=json" (json array pretty-printed
+	# on multiple lines, entries are rebuilt on a single line before):
+	# ------------------------------------------------------------------
+	# { "textPayload": "<log_line_prefix>LOG:  <message>",
+	#   "insertId": "...", "resource": { "type": "...", "labels": {...} },
+	#   "timestamp": "2022-12-16T04:00:17.448988Z", "severity": "ERROR",
+	#   "labels": {...}, "logName": "projects/<project>/logs/
+	#   alloydb.googleapis.com%2Fpostgres.log", "receiveTimestamp": "..." }
+	#
+	# Keys order is not fixed. DETAIL, STATEMENT, etc. are separate entries.
+	# The textPayload is returned in t_textPayload to be parsed with the
+	# --prefix given at command line, the information extracted here is
+	# used as fallback when the prefix does not match.
+
+	if ($str =~ m/"timestamp":\s*"(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)/)
+	{
+		$infos{'t_year'} = $1;
+		$infos{'t_month'} = $2;
+		$infos{'t_day'} = $3;
+		$infos{'t_hour'} = $4;
+		$infos{'t_min'} = $5;
+		$infos{'t_sec'} = $6;
+		$infos{'t_timestamp'} = "$infos{'t_year'}-$infos{'t_month'}-$infos{'t_day'} $infos{'t_hour'}:$infos{'t_min'}:$infos{'t_sec'}";
+		$infos{'t_time'} = "$infos{'t_hour'}:$infos{'t_min'}:$infos{'t_sec'}";
+	}
+	$infos{'t_host'} = 'jsonlog'; # this unused variable is used to store format information when log format is not syslog
+
+	return %infos if ($str !~ m/"textPayload":\s*"((?:[^"\\]|\\.)*)"/s);
+	my $payload = $1;
+	$payload =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge;
+	$payload =~ s/\\\//\//g;
+
+	$infos{'t_textPayload'} = $payload;
+
+	if ($payload =~ /^(.*?)(?<![A-Z])(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(.*)$/s)
+	{
+		my $prefix = $1;
+		$infos{'t_loglevel'} = $2;
+		$infos{'t_query'} = $3;
+		$infos{'t_pid'} = $1 if ($prefix =~ /\[(\d+)\]:/);
+		$infos{'t_dbname'} = $1 if ($prefix =~ /\bdb=([^,\s]*)/);
+		$infos{'t_dbuser'} = $1 if ($prefix =~ /\buser=([^,\s]*)/);
+		if ($prefix =~ /\b(?:host|client)=([^,\s\(]*)/) {
+			$infos{'t_client'} = $1;
+			$infos{'t_client'} = _gethostbyaddr($infos{'t_client'}) if ($dns_resolv && $infos{'t_client'} ne '[local]');
+		}
+	}
+	else
+	{
+		$infos{'t_query'} = $payload;
 	}
 
 	return %infos;
@@ -17800,7 +17901,10 @@ sub parse_query
 		return;
 	}
 
-	if (($fmt =~ /csv|jsonlog/) && ($prefix_vars{'t_loglevel'} ne 'LOG'))
+	# With csv and jsonlog the error information is part of the error
+	# record, except for Google Cloud Logging where DETAIL, STATEMENT,
+	# HINT and CONTEXT are separate entries that must not reset them.
+	if (($fmt =~ /csv|jsonlog/) && ($prefix_vars{'t_loglevel'} !~ /^(LOG|DETAIL|STATEMENT|HINT|CONTEXT)$/))
 	{
 		$cur_info{$t_pid}{detail} = $prefix_vars{'t_detail'};
 		$cur_info{$t_pid}{hint} = $prefix_vars{'t_hint'};
@@ -19106,6 +19210,12 @@ sub search_log_format
 	{
 		$fmt = 'jsonlog';
 	}
+	# Google Cloud Logging entries (CloudSQL, AlloyDB), one entry per
+	# line or pretty-printed on multiple lines
+	elsif ($line =~ /^\s*\{?\s*"(?:textPayload|insertId|logName)":\s*"/)
+	{
+		$fmt = 'jsonlog';
+	}
 	# cloudsql lines
 	elsif ($line =~ /"textPayload":\s*"(?:\d+-\d+-\d+[T\s]\d+:\d+:\d+\.\d+\s[^\s]*\s+\[(\d+)\]:.*)",$/)
 	{
@@ -20016,6 +20126,7 @@ sub split_logfile
 	my $logf = shift;
 	my $totalsize = shift;
 	my $saved_pos = shift;
+	my $fmt = shift || '';
 
 	# CSV file can't be parsed using multiprocessing
 	return (0, -1) if ( $format eq 'csv' );
@@ -20047,6 +20158,16 @@ sub split_logfile
 				# Move the offset to the BEGINNING of each line, because
 				# the logic in process_file requires so
 				$pos= $pos + length(<$lfile>) - 1;
+				# With json, move to the beginning of the next entry as
+				# they can be pretty-printed on multiple lines
+				if ($fmt eq 'jsonlog')
+				{
+					while (my $l = <$lfile>)
+					{
+						last if ($l =~ /^\s*\{/);
+						$pos += length($l);
+					}
+				}
 				push(@chunks, $pos) if ($pos < $totalsize);
 			}
 			last if ($pos >= $totalsize);

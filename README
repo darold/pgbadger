@@ -350,6 +350,14 @@ SYNOPSIS
     This is the same as with the jsonlog extension, the json format is
     different but pgBadger can parse both formats.
 
+    Google Cloud Logging exports of CloudSQL and AlloyDB logs are supported
+    with one entry per line (log sink) or as a json array pretty-printed on
+    multiple lines (Logs Explorer download or `gcloud logging read
+    --format=json`). Give the log_line_prefix to extract all information
+    from the textPayload:
+
+        pgbadger -p '%m [%p]: [%l-1] db=%d,user=%u ' -o alloydb_out.html alloydb.json
+
     pgBadger also supports logs produced by CloudNativePG Postgres operator
     for Kubernetes:
 

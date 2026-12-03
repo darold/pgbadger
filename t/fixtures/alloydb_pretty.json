@@ -1,0 +1,317 @@
+[
+{
+  "textPayload": "2022-12-16 04:00:10.100 UTC [1598973]: [1-1] db=[unknown],user=[unknown] LOG:  connection received: host=10.1.0.5 port=40512",
+  "insertId": "s=00000000000000000000000000000001;i=3e9;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:10.100100Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:11.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:10.120 UTC [1598973]: [2-1] db=bsc,user=postgres LOG:  connection authorized: user=postgres database=bsc application_name=psql",
+  "insertId": "s=00000000000000000000000000000002;i=3ea;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:10.120000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:11.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:11.000 UTC [1598973]: [3-1] db=bsc,user=postgres LOG:  duration: 125.250 ms  statement: select count(*) from accounts;",
+  "insertId": "s=00000000000000000000000000000003;i=3eb;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:11.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:12.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:12.500 UTC [1598973]: [4-1] db=bsc,user=postgres LOG:  duration: 2.500 ms  statement: select id, name\n\tfrom accounts\n\twhere name = 'bob';",
+  "insertId": "s=00000000000000000000000000000004;i=3ec;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:12.500000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:13.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:17.448 UTC [1598973]: [5-1] db=bsc,user=postgres ERROR:  [parse_relation.c:1449]  relation \"transactions\" does not exist at character 22",
+  "insertId": "s=00000000000000000000000000000005;i=3ed;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:17.448988Z",
+  "severity": "ERROR",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:18.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:17.448 UTC [1598973]: [6-1] db=bsc,user=postgres STATEMENT:  select count(*) from transactions;",
+  "insertId": "s=00000000000000000000000000000006;i=3ee;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:17.448990Z",
+  "severity": "ERROR",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:18.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:20.000 UTC [1598979]: [1-1] db=alloydbadmin,user=alloydbadmin LOG:  duration: 30.000 ms  statement: SELECT pg_catalog.pg_is_in_recovery();",
+  "insertId": "s=00000000000000000000000000000007;i=3ef;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:20.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:21.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:37.721 UTC [1598979]: [2-1] db=alloydbadmin,user=alloydbadmin ERROR:  [nbtinsert.c:671]  duplicate key value violates unique constraint \"pg_class_oid_index\"",
+  "insertId": "s=00000000000000000000000000000008;i=3f0;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:37.721000Z",
+  "severity": "ERROR",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:38.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:37.721 UTC [1598979]: [3-1] db=alloydbadmin,user=alloydbadmin DETAIL:  Key (oid)=(16384) already exists.",
+  "insertId": "s=00000000000000000000000000000009;i=3f1;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:37.721100Z",
+  "severity": "ERROR",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:38.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:37.721 UTC [1598979]: [4-1] db=alloydbadmin,user=alloydbadmin STATEMENT:  CREATE TABLE t1 (id int);",
+  "insertId": "s=0000000000000000000000000000000a;i=3f2;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:37.721200Z",
+  "severity": "ERROR",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:38.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:40.000 UTC [1598973]: [7-1] db=bsc,user=postgres LOG:  temporary file: path \"base/pgsql_tmp/pgsql_tmp1598973.0\", size 2097152",
+  "insertId": "s=0000000000000000000000000000000b;i=3f3;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:40.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:41.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:40.000 UTC [1598973]: [8-1] db=bsc,user=postgres LOG:  duration: 900.000 ms  statement: select * from accounts order by name;",
+  "insertId": "s=0000000000000000000000000000000c;i=3f4;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:40.000010Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:41.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:00:45.000 UTC [1598973]: [9-1] db=bsc,user=postgres LOG:  disconnection: session time: 0:00:34.900 user=postgres database=bsc host=10.1.0.5 port=40512",
+  "insertId": "s=0000000000000000000000000000000d;i=3f5;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:00:45.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:00:46.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:05:00.000 UTC [1500000]: [1-1] db=,user= LOG:  checkpoint starting: time",
+  "insertId": "s=0000000000000000000000000000000e;i=3f6;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:05:00.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:05:01.904371316Z"
+},
+{
+  "textPayload": "2022-12-16 04:05:01.000 UTC [1500000]: [2-1] db=,user= LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.301 s, sync=0.002 s, total=0.310 s; sync files=2, longest=0.001 s, average=0.001 s; distance=8 kB, estimate=8 kB",
+  "insertId": "s=0000000000000000000000000000000f;i=3f7;b=0;m=0;t=0;x=0",
+  "resource": {
+    "type": "alloydb.googleapis.com/Instance",
+    "labels": {
+      "instance_id": "primary-1",
+      "location": "europe-west1",
+      "resource_container": "projects/123456789012",
+      "cluster_id": "cluster-1"
+    }
+  },
+  "timestamp": "2022-12-16T04:05:01.000000Z",
+  "severity": "INFO",
+  "labels": {
+    "NODE_ID": "node-a1b2",
+    "CONSUMER_PROJECT": "my-project"
+  },
+  "logName": "projects/my-project/logs/alloydb.googleapis.com%2Fpostgres.log",
+  "receiveTimestamp": "2022-12-16T04:05:02.904371316Z"
+}
+]
