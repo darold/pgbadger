@@ -10,6 +10,10 @@ or in RPM like system using:
 
     sudo yum install perl-JSON-XS
 
+or on openSUSE using:
+
+    sudo zypper install perl-JSON-XS
+
 pgBadger has a TAP compatible test suite executed by `prove`:
 
     $ prove
