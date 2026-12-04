@@ -852,8 +852,14 @@ elsif ($#outfiles == -1)
 # Set default filename of the output file
 my ($current_out_file, $extens) = &set_output_extension($outdir, $outfile, $extension);
 
-# Set default syslog ident name
+# Set default syslog ident name, keep track of an ident given at command
+# line, otherwise the ident found in the log can be used.
+my $ident_from_cmdline = $ident;
 $ident ||= 'postgres';
+
+# Inputs where each line of the PostgreSQL stderr output is wrapped by the
+# journal or syslog (timestamp, host and identifier).
+my %journald_input = ();
 
 # Set default pie percentage limit or fix value
 $pie_percentage_limit = 0   if ($pie_percentage_limit < 0);
@@ -1804,7 +1810,7 @@ foreach my $logfile ( @given_log_files )
 	# Get log format of the current file
 	my $fmt = $format || 'stderr';
 	my $logfile_orig = $logfile;
-	if ($logfile ne '-' && !$journalctl_cmd && !$log_command)
+	if ($logfile ne '-' && !&is_log_command_input($logfile))
 	{
 		$fmt = &autodetect_format($logfile, $file_size{$logfile});
 		$fmt ||= $format;
@@ -2497,6 +2503,14 @@ or worst, call it from a remote host:
 
 you don't need to specify any log file at command line, but if you have other
 PostgreSQL log files to parse, you can add them as usual.
+
+The log format is autodetected: PostgreSQL logging to syslog (syslog2 format)
+or PostgreSQL stderr output captured by journald, ex: with the Debian/Ubuntu
+postgresql\@.service when no log file is configured. In this last case the
+journal timestamp, host and identifier are removed and the lines are parsed
+as stderr:
+
+    pgbadger -p '%m [%p] %q%u@%d ' --journalctl 'journalctl -u postgresql\@17-main.service'
 
 To rebuild all incremental html reports after, proceed as follow:
 
@@ -3951,6 +3965,9 @@ sub process_file
 	# Set some boolean to gain speed
 	my $is_json_log = 0;
 	$is_json_log = 1 if ($fmt =~ /jsonlog/);
+	# Lines of PostgreSQL stderr output wrapped by the journal or syslog,
+	# the journalctl command always uses the short-iso output.
+	my $journald_wrapped = ($journald_input{$logfile} || ($fmt eq 'stderr' && &is_journalctl_input($logfile))) ? 1 : 0;
 	# Used to rebuild json entries pretty-printed on multiple lines
 	my $json_entry = '';
 	my $json_depth = 0;
@@ -4423,6 +4440,16 @@ sub process_file
 				$line =~ s/,\s*$//;
 				$json_entry = '';
 				$json_depth = 0;
+			}
+
+			# PostgreSQL stderr output stored in the systemd journal or in a
+			# syslog file: remove the timestamp, host and identifier added to
+			# each line. Messages of systemd about the service are skipped.
+			if ($journald_wrapped)
+			{
+				next if ($line !~ s/^(?:\d+-\d+-\d+T\d+:\d+:\d+\S*|[A-Z][a-z]{2}\s+\d+\s\d+:\d+:\d+(?:\.\d+)?)\s+\S+\s+([^\s\[]+)\[\d+\]:\s?//);
+				next if ($1 eq 'systemd' || ($ident_from_cmdline && $1 ne $ident));
+				next if ($line eq '');
 			}
 
 			&update_progress_bar($tmpoutfile, $nlines, $stop_offset, $totalsize, \$cursize, \$old_queries_count, \$old_errors_count, $fmt);
@@ -19106,6 +19133,24 @@ sub average_per_minutes
 	return $val;
 }
 
+# Returns 1 when the input is the journalctl command
+sub is_journalctl_input
+{
+	my $file = shift;
+
+	return 1 if ($journalctl_cmd && $file =~ m/\Q$journalctl_cmd\E/);
+	return 0;
+}
+
+# Returns 1 when the input is the custom log command
+sub is_log_command_input
+{
+	my $file = shift;
+
+	return 1 if ($log_command && $file =~ m/\Q$log_command\E/);
+	return 0;
+}
+
 sub autodetect_format
 {
 	my ($file, $totalsize) = @_;
@@ -19118,9 +19163,12 @@ sub autodetect_format
 	my $nline  = 0;
 	my $fmt    = '';
 	my %ident_name = ();
+	my %fmt_found = ();
 	my $fltf;
 	my $http_download  = ($file =~ /^(http[s]*:|[s]*ftp:)/i) ? 1 : 0;
 	my $ssh_download   = ($file =~ /^ssh:/i) ? 1 : 0;
+	my $journalctl_input = &is_journalctl_input($file);
+	my $command_input  = ($journalctl_input || &is_log_command_input($file));
 
 	# If log format is given at end of the filename, remove it and return the format
 	# Ex: ssh://remotehost/postgresql-10.log:csv
@@ -19133,7 +19181,7 @@ sub autodetect_format
 	# the format have been forced at command line
 	return $format if ($format);
 
-	if (!$remote_host && !$http_download && !$ssh_download)
+	if (!$remote_host && !$http_download && !$ssh_download && !$command_input)
 	{
 		if (open(my $in, '<', $file))
 		{
@@ -19152,7 +19200,7 @@ sub autodetect_format
 		&logmsg('DEBUG', "found binary file with $file");
 		$fmt = 'binary';
 	}
-	elsif (!$http_download && !$log_command && !$journalctl_cmd)
+	elsif (!$http_download && !&is_log_command_input($file))
 	{
 		# try to detect syslogs, stderr, csv, jsonlog or pgbouncer format
 		my $tfile = &get_log_file($file, $totalsize, $remote_host || $ssh_download);
@@ -19168,6 +19216,7 @@ sub autodetect_format
 				my ($f, $i) = search_log_format($line);
 				$nfound++ if ($f);
 				$fmt = $f;
+				$fmt_found{$f}++ if ($f);
 				$ident_name{$i}++ if ($i);
 				last if (($nfound > 10) || ($nline > 5000));
 			}
@@ -19192,6 +19241,26 @@ sub autodetect_format
 		}
 	}
 
+	# Lines wrapped by the journal or syslog are not ambiguous, one line is
+	# enough. The output of the journalctl command is always wrapped: when
+	# no PostgreSQL line is found, ex: no new entries since the last run in
+	# incremental mode, assume PostgreSQL stderr output in the journal.
+	if (!$format)
+	{
+		if ($journalctl_input)
+		{
+			if ($fmt_found{'syslog2'} && $fmt_found{'syslog2'} >= ($fmt_found{'journald'} || 0)) {
+				$fmt = 'syslog2';
+			} else {
+				$fmt = 'journald';
+			}
+		}
+		elsif ($fmt_found{'journald'} && scalar keys %fmt_found == 1)
+		{
+			$fmt = 'journald';
+		}
+	}
+
 	# When --pgbouncer-only is used force the format
 	if (!$format && !$fmt && $pgbouncer_only)
 	{
@@ -19202,7 +19271,7 @@ sub autodetect_format
 	{
 		# we make exception for binary and jsonlog as
 		# the format can be deduced with just one line.
-		if (!$fmt || ($nfound < 10 && $fmt ne 'binary' && $fmt ne 'jsonlog'))
+		if (!$fmt || ($nfound < 10 && $fmt ne 'binary' && $fmt ne 'jsonlog' && $fmt ne 'journald' && !$journalctl_input))
 		{
 			if ($log_line_prefix =~ /\%(t|m|n).*\%(c|p)/)
 			{
@@ -19222,9 +19291,19 @@ sub autodetect_format
 		$fmt = $format;
 	}
 
-	if (($fmt =~ /syslog/) && !$ident && (scalar keys %ident_name == 1))
+	if (($fmt =~ /syslog/) && !$ident_from_cmdline && (scalar keys %ident_name == 1))
 	{
 		$ident = (keys %ident_name)[0];
+		&logmsg('DEBUG', "Autodetected syslog ident '$ident'");
+	}
+
+	# PostgreSQL stderr output wrapped by the journal or syslog, the wrapper
+	# is removed when the lines are read and they are parsed as stderr.
+	if ($fmt eq 'journald')
+	{
+		$journald_input{$file} = 1;
+		$fmt = 'stderr';
+		&logmsg('DEBUG', "Autodetected PostgreSQL stderr output in journal or syslog format from $file");
 	}
 
 	&logmsg('DEBUG', "Autodetected log format '$fmt' from $file");
@@ -19308,6 +19387,17 @@ sub search_log_format
 		$ident_name = $2;
 		$isUTC =  1 if ($1 eq ' UTC');
 
+	}
+	# PostgreSQL stderr output stored in the systemd journal (journalctl
+	# short-iso or short output) or in a syslog file, ex: PostgreSQL started
+	# by systemd without log file. The message starts with the timestamp of
+	# the log_line_prefix, there is no syslog sequence number.
+	elsif ($line =~
+/^(?:\d+-\d+-\d+T\d+:\d+:\d+\S*|[A-Z][a-z]{2}\s+\d+\s\d+:\d+:\d+(?:\.\d+)?)\s+\S+\s+([^\s\[]+)\[\d+\]:\s+(?:\d+-\d+-\d+ \d+:\d+:\d+|\d{10}\.\d{3})\D.*?(?<![A-Z])(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT):\s/
+	   )
+	{
+		$fmt = 'journald';
+		$ident_name = $1;
 	}
 	elsif ($line =~
 		 /^(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)(?:\.\d+)?[+\-]\d{2}:\d{2}\s+(?:[^\s]+)?\s*app\[postgres\.(\d+)\][:]?\s+\[[^\]]+\]\s+\[(\d+)\-\d+\]\s+(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(.*)/
@@ -19953,9 +20043,9 @@ sub get_log_file
 			}
 			else
 			{
-				&logmsg('DEBUG', "Retrieving log entries using command: $remote_command \"'$logf' -n 100\" |");
+				&logmsg('DEBUG', "Retrieving log entries using command: $remote_command \"$logf -n 100\" |");
 				# Open a pipe to remote journalctl program
-				open($lfile, '-|', "$remote_command \"'$logf' -n 100\"") || localdie("FATAL: cannot read from pipe to $remote_command \"'$logf' -n 100\". $!\n");
+				open($lfile, '-|', "$remote_command \"$logf -n 100\"") || localdie("FATAL: cannot read from pipe to $remote_command \"$logf -n 100\". $!\n");
 			}
 		}
 	}

@@ -325,6 +325,14 @@ SYNOPSIS
     you don't need to specify any log file at command line, but if you have
     other PostgreSQL log files to parse, you can add them as usual.
 
+    The log format is autodetected: PostgreSQL logging to syslog (syslog2
+    format) or PostgreSQL stderr output captured by journald, ex: with the
+    Debian/Ubuntu postgresql@.service when no log file is configured. In
+    this last case the journal timestamp, host and identifier are removed
+    and the lines are parsed as stderr:
+
+        pgbadger -p '%m [%p] %q%u@%d ' --journalctl 'journalctl -u postgresql@17-main.service'
+
     To rebuild all incremental html reports after, proceed as follow:
 
         rm /path/to/reports/*.js

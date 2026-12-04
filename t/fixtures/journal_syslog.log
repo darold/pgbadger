@@ -1,0 +1,25 @@
+-- Boot 0a1b2c3d4e5f60718293a4b5c6d7e8f9 --
+2026-12-04T07:00:00+01:00 db1 systemd[1]: Starting postgresql@17-main.service - PostgreSQL Cluster 17-main...
+2026-12-04T07:00:01+01:00 db1 postgres[812]: [1-1] 2026-12-04 07:00:01.101 CET [812] LOG:  starting PostgreSQL 17.6 (Debian 17.6-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-12-04T07:00:01+01:00 db1 postgres[812]: [2-1] 2026-12-04 07:00:01.105 CET [812] LOG:  listening on IPv4 address "127.0.0.1", port 5432
+2026-12-04T07:00:01+01:00 db1 postgres[815]: [1-1] 2026-12-04 07:00:01.120 CET [815] LOG:  database system was shut down at 2026-12-04 06:59:58 CET
+2026-12-04T07:00:01+01:00 db1 postgres[812]: [3-1] 2026-12-04 07:00:01.130 CET [812] LOG:  database system is ready to accept connections
+2026-12-04T07:00:02+01:00 db1 systemd[1]: Started postgresql@17-main.service - PostgreSQL Cluster 17-main.
+2026-12-04T07:01:00+01:00 db1 postgres[901]: [1-1] 2026-12-04 07:01:00.000 CET [901] [unknown]@[unknown] LOG:  connection received: host=[local]
+2026-12-04T07:01:00+01:00 db1 postgres[901]: [2-1] 2026-12-04 07:01:00.010 CET [901] app@shop LOG:  connection authorized: user=app database=shop application_name=psql
+2026-12-04T07:01:01+01:00 db1 postgres[901]: [3-1] 2026-12-04 07:01:01.000 CET [901] app@shop LOG:  duration: 1520.250 ms  statement: SELECT count(*) FROM orders;
+2026-12-04T07:01:02+01:00 db1 postgres[901]: [4-1] 2026-12-04 07:01:02.000 CET [901] app@shop LOG:  duration: 35.500 ms  statement: SELECT id, total
+2026-12-04T07:01:02+01:00 db1 postgres[901]: [4-2] 	FROM orders
+2026-12-04T07:01:02+01:00 db1 postgres[901]: [4-3] 	WHERE customer_id = 42
+2026-12-04T07:01:02+01:00 db1 postgres[901]: [4-4] 	ORDER BY id;
+2026-12-04T07:01:03+01:00 db1 postgres[902]: [1-1] 2026-12-04 07:01:03.000 CET [902] [unknown]@[unknown] LOG:  connection received: host=[local]
+2026-12-04T07:01:03+01:00 db1 postgres[902]: [2-1] 2026-12-04 07:01:03.010 CET [902] report@shop LOG:  connection authorized: user=report database=shop application_name=psql
+2026-12-04T07:01:04+01:00 db1 postgres[902]: [3-1] 2026-12-04 07:01:04.000 CET [902] report@shop ERROR:  relation "invoices" does not exist at character 15
+2026-12-04T07:01:04+01:00 db1 postgres[902]: [4-1] 2026-12-04 07:01:04.001 CET [902] report@shop STATEMENT:  SELECT * FROM invoices;
+2026-12-04T07:01:05+01:00 db1 postgres[901]: [5-1] 2026-12-04 07:01:05.000 CET [901] app@shop LOG:  temporary file: path "base/pgsql_tmp/pgsql_tmp901.0", size 8388608
+2026-12-04T07:01:05+01:00 db1 postgres[901]: [6-1] 2026-12-04 07:01:05.001 CET [901] app@shop STATEMENT:  SELECT * FROM orders ORDER BY total;
+2026-12-04T07:01:06+01:00 db1 postgres[901]: [7-1] 2026-12-04 07:01:06.000 CET [901] app@shop LOG:  duration: 250.000 ms  statement: SELECT * FROM orders ORDER BY total;
+2026-12-04T07:01:07+01:00 db1 postgres[902]: [5-1] 2026-12-04 07:01:07.000 CET [902] report@shop LOG:  disconnection: session time: 0:00:04.000 user=report database=shop host=[local]
+2026-12-04T07:01:08+01:00 db1 postgres[901]: [8-1] 2026-12-04 07:01:08.000 CET [901] app@shop LOG:  disconnection: session time: 0:00:08.000 user=app database=shop host=[local]
+2026-12-04T07:05:00+01:00 db1 postgres[813]: [1-1] 2026-12-04 07:05:00.000 CET [813] LOG:  checkpoint starting: time
+2026-12-04T07:05:01+01:00 db1 postgres[813]: [2-1] 2026-12-04 07:05:01.000 CET [813] LOG:  checkpoint complete: wrote 5 buffers (0.0%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.405 s, sync=0.003 s, total=0.420 s; sync files=4, longest=0.001 s, average=0.001 s; distance=20 kB, estimate=20 kB; lsn=0/1A2B3C4, redo lsn=0/1A2B370
