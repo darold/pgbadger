@@ -31,7 +31,7 @@ reported by users since last release. It also adds some new features:
  
   - Add support for Google Cloud Logging exports of AlloyDB and CloudSQL logs
     AlloyDB (and CloudSQL) PostgreSQL logs exported from Google Cloud Logging
-    were not or only partially parsed:
+    were not or only partially parsed.
 
   - Add support for the logs of Azure Database for PostgreSQL archived to a
     storage account through Diagnostic Settings (PostgreSQLLogs category,
@@ -44,7 +44,8 @@ reported by users since last release. It also adds some new features:
     are attached to the message, so bind parameters are applied and error
     details reported. When no prefix is given, or it does not match,
     timestamp, processId, errorLevel and sqlerrcode properties are used.
-    Thanks to Ali Akbar for the feature request.
+    Thanks to Ali Akbar, Robin Portigliatti and Jehan-Guillaume de Rorthais
+    for the feature request.
 
   - Add permalink anchors to query and error entries in HTML report
     Each entry of the top queries and top errors lists already has a unique
