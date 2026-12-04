@@ -471,6 +471,7 @@ $| = 1;
 
 my $histogram_query = '';
 my $histogram_session = '';
+my $top_hosts = 10;
 
 # get the command line parameters
 my $result = GetOptions(
@@ -582,6 +583,7 @@ my $result = GetOptions(
 	'include-session=s'        => \@include_session,
 	'histogram-query=s'        => \$histogram_query,
 	'histogram-session=s'      => \$histogram_session,
+	'top-hosts=i'              => \$top_hosts,
 	'no-fork'                  => \$nofork,
 );
 die "FATAL: use pgbadger --help\n" if (not $result);
@@ -1078,16 +1080,19 @@ my @histogram_session_time = (0, 500, 1000, 5000, 10000, 30000, 60000, 300000, 6
 if ($histogram_query)
 {
 	if ($histogram_query =~ /[^0-9\s,]+/) {
-		die("Incorrect value for option --histogram_query\n");
+		localdie("FATAL: incorrect value for option --histogram-query\n");
 	}
 	@histogram_query_time = split(/\s*,\s*/, $histogram_query);
 }
 if ($histogram_session)
 {
 	if ($histogram_session =~ /[^0-9\s,]+/) {
-		die("Incorrect value for option --histogram_session\n");
+		localdie("FATAL: incorrect value for option --histogram-session\n");
 	}
 	@histogram_session_time = split(/\s*,\s*/, $histogram_session);
+}
+if ($top_hosts < 0) {
+	localdie("FATAL: incorrect value for option --top-hosts, it must be a positive number or 0\n");
 }
 
 
@@ -2350,6 +2355,9 @@ Options:
                             trailing empty ranges are not reported:
 			 0,500,1000,5000,10000,30000,60000,300000,600000,
 			 1800000,3600000,7200000,14400000,28800000,86400000
+    --top-hosts number     : number of hosts reported in the time series of
+			     connections per host, the connections of the other
+			     hosts are summed. Use 0 to disable. Default: 10.
     --include-file filename: path of the file that contains each regex to the
 			     queries to include from the report. One regex per
 			     line.
@@ -8727,6 +8735,10 @@ sub compute_query_graphs
 	my $curdb = shift;
 
 	my %graph_data = ();
+	# Connections per host time series: number of connections per period
+	my @host_times = ();
+	my %host_series = ();
+	my %host_total = ();
 	if ($graph) {
 
 		foreach my $tm (sort {$a <=> $b} keys %{$per_minute_info{$curdb}}) {
@@ -8739,6 +8751,7 @@ sub compute_query_graphs
 				my %q_dataavg = ();
 				my %a_dataavg = ();
 				my %c_dataavg = ();
+				my %h_dataavg = ();
 				my %s_dataavg = ();
 				my %p_dataavg = ();
 				foreach my $m ("00" .. "59") {
@@ -8828,6 +8841,10 @@ sub compute_query_graphs
 							$c_dataavg{min}{"$rd"} = $per_minute_info{$curdb}{$tm}{$h}{$m}{connection}{second}{$s}
 								if ($per_minute_info{$curdb}{$tm}{$h}{$m}{connection}{second}{$s} < $c_dataavg{min}{"$rd"});
 						}
+						# Number of connections per host during the period
+						foreach my $hst (keys %{$per_minute_info{$curdb}{$tm}{$h}{$m}{connection}{host}}) {
+							$h_dataavg{$hst}{"$rd"} += $per_minute_info{$curdb}{$tm}{$h}{$m}{connection}{host}{$hst};
+						}
 						delete $per_minute_info{$curdb}{$tm}{$h}{$m}{connection};
 					}
 
@@ -8865,6 +8882,13 @@ sub compute_query_graphs
 						$graph_data{query4} .= "[$t, " . sprintf("%.3f", ($q_dataavg{duration}{"$rd"} || 0) / ($q_dataavg{count}{"$rd"} || 1)) . "],";
 					}
 					if (scalar keys %c_dataavg) {
+						# Connections per host during the period
+						push(@host_times, $t);
+						foreach my $hst (keys %h_dataavg) {
+							next if (!$h_dataavg{$hst}{"$rd"});
+							$host_series{$t}{$hst} = $h_dataavg{$hst}{"$rd"};
+							$host_total{$hst} += $h_dataavg{$hst}{"$rd"};
+						}
 						# Average connections per minute
 						$graph_data{conn_avg} .= "[$t, " . int(($c_dataavg{average}{"$rd"} || 0) / (60 * $avg_minutes)) . "],";
 						# Max connections per minute
@@ -8924,6 +8948,29 @@ sub compute_query_graphs
 		$graph_data{conn_avg}, $graph_data{conn_min}, 'Connections per second (' . $avg_minutes . ' minutes average)',
 		'Connections per second', 'Maximum', 'Average', 'Minimum'
 	);
+
+	# Time series of the connections of the top hosts, the connections of
+	# the other hosts are summed in the "Others" serie.
+	my @top = (sort { $host_total{$b} <=> $host_total{$a} || $a cmp $b } keys %host_total);
+	my @others = ($#top >= $top_hosts) ? splice(@top, $top_hosts) : ();
+	my @host_labels = @top;
+	push(@host_labels, 'Others') if ($#others >= 0);
+	my @host_data = map { '' } @host_labels;
+	foreach my $t (@host_times)
+	{
+		for (my $i = 0; $i <= $#top; $i++) {
+			$host_data[$i] .= "[$t, " . ($host_series{$t}{$top[$i]} || 0) . "],";
+		}
+		if ($#others >= 0)
+		{
+			my $sum = 0;
+			map { $sum += ($host_series{$t}{$_} || 0) } @others;
+			$host_data[-1] .= "[$t, $sum],";
+		}
+	}
+	map { s/,$// } @host_data;
+	$drawn_graphs{'hostconnections_timeseries_graph'} = &jqplot_multilinegraph($graphid++, 'hostconnections_timeseries_graph',
+		'Connections per host (' . $avg_minutes . ' minutes period)', 'Connections', \@host_labels, \@host_data);
 
 	$drawn_graphs{'sessionspersecond_graph'} = &jqplot_linegraph( $graphid++, 'sessionspersecond_graph', $graph_data{sess_max},
 		$graph_data{sess_avg}, $graph_data{sess_min}, 'Number of sessions/second (' . $avg_minutes . ' minutes average)',
@@ -9372,10 +9419,20 @@ sub print_host_connection
 				</div>
 			</div>
 		</div>
+};
+	if ($graph && $top_hosts > 0) {
+		print $fh qq{
+		<div class="col-md-12">
+			$drawn_graphs{hostconnections_timeseries_graph}
+		</div>
+};
+	}
+	print $fh qq{
 	</div><!-- end of connections per host -->
 };
 
 	delete $drawn_graphs{hostconnections_graph};
+	delete $drawn_graphs{hostconnections_timeseries_graph};
 }
 
 sub print_host_pgb_connection
@@ -16059,6 +16116,11 @@ sub load_stats
 						$per_minute_info{$curdb}{$day}{$hour}{$min}{connection}{second}{$sec} +=
 							($_per_minute_info{$curdb}{$day}{$hour}{$min}{connection}{second}{$sec} || 0);
 					}
+					foreach my $hst (keys %{ $_per_minute_info{$curdb}{$day}{$hour}{$min}{connection}{host} })
+					{
+						$per_minute_info{$curdb}{$day}{$hour}{$min}{connection}{host}{$hst} +=
+							($_per_minute_info{$curdb}{$day}{$hour}{$min}{connection}{host}{$hst} || 0);
+					}
 					foreach my $sec (keys %{ $_per_minute_info{$curdb}{$day}{$hour}{$min}{session}{second} })
 					{
 						$per_minute_info{$curdb}{$day}{$hour}{$min}{session}{second}{$sec} +=
@@ -17460,11 +17522,16 @@ sub parse_query
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{"$prefix_vars{'t_min'}"}{connection}{count}++;
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{"$prefix_vars{'t_min'}"}{connection}{second}{$prefix_vars{'t_sec'}}++;
 		}
+		my $conn_host = $host;
 		if (exists $conn_received{$t_pid}) {
-			$connection_info{$curdb}{host}{$conn_received{$t_pid}}++;
+			$conn_host = $conn_received{$t_pid};
 			delete $conn_received{$t_pid};
-		} elsif ($host) {
-			$connection_info{$curdb}{host}{$host}++;
+		}
+		if ($conn_host ne '') {
+			$connection_info{$curdb}{host}{$conn_host}++;
+			# Connections per host and per minute for the time series graph
+			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{"$prefix_vars{'t_min'}"}{connection}{host}{$conn_host}++
+				if ($graph && $top_hosts > 0);
 		}
 
 		return;
@@ -19581,6 +19648,55 @@ var series_arr = [ $options_series ];
 charts = window.charts || [];
 create_download_button($buttonid, 'btn btn-default');
 charts.push(['linegraph', '$divid', '$title', '$ytitle', series_arr, [$dateTracker_dataopts]]);
+add_download_button_event($buttonid, '$divid');
+/* ]]> */
+</script>
+EOF
+
+}
+
+# Line graph with one serie per label, used for the time series of
+# connections per host.
+sub jqplot_multilinegraph
+{
+	my ($buttonid, $divid, $title, $ytitle, $labels, $datas) = @_;
+
+	if ($#{$labels} < 0) {
+		return qq{
+<h3 class="">$title</h3>
+<div id="$divid" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+};
+	}
+
+	my @colors = ('#6e9dc9','#f4ab3a','#ac7fa8','#8dbd0f','#958c12','#953579','#4b5de4','#d8b83f','#ff5800','#0085cc',
+			'#4bb2c5','#c5b47f','#EAA228','#579575','#839557','#498991','#C08840','#9F9274','#546D61','#646C4A');
+	my $options_series = '';
+	my $vars = '';
+	my $dataopts = '';
+	for (my $i = 0; $i <= $#{$labels}; $i++)
+	{
+		my $lbl = $labels->[$i];
+		$lbl =~ s/(["\\])/\\$1/g;
+		$lbl =~ s/</&lt;/g;
+		$lbl =~ s/>/&gt;/g;
+		my $color = ($labels->[$i] eq 'Others' && $i == $#{$labels}) ? '#999999' : $colors[$i % ($#colors + 1)];
+		$options_series .= "{ label: \"$lbl\", color: \"$color\" },";
+		$vars .= "var ${divid}_${buttonid}_d$i = [$datas->[$i]];\n";
+		$dataopts .= "${divid}_${buttonid}_d$i,";
+	}
+	$options_series =~ s/,$//;
+	$dataopts =~ s/,$//;
+
+	return <<EOF;
+<div id="$divid" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+$vars
+var series_arr = [ $options_series ];
+
+charts = window.charts || [];
+create_download_button($buttonid, 'btn btn-default');
+charts.push(['linegraph', '$divid', '$title', '$ytitle', series_arr, [$dataopts]]);
 add_download_button_event($buttonid, '$divid');
 /* ]]> */
 </script>

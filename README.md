@@ -185,6 +185,9 @@ Options:
                             trailing empty ranges are not reported:
                          0,500,1000,5000,10000,30000,60000,300000,600000,
                          1800000,3600000,7200000,14400000,28800000,86400000
+    --top-hosts number     : number of hosts reported in the time series of
+                             connections per host, the connections of the other
+                             hosts are summed. Use 0 to disable. Default: 10.
     --include-file filename: path of the file that contains each regex to the
                              queries to include from the report. One regex per
                              line.
