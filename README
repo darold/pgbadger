@@ -151,6 +151,9 @@ SYNOPSIS
         --exclude-query regex  : any query matching the given regex will be excluded
                                  from the report. For example: "^(VACUUM|COMMIT)"
                                  You can use this option multiple times.
+        --exclude-queryid ID   : exclude entries with the given query id from report.
+                                 Requires %Q in log_line_prefix. Can be used multiple
+                                 times or given as a comma separated list.
         --exclude-time  regex  : any timestamp matching the given regex will be
                                  excluded from the report. Example: "2013-04-12 .*"
                                  You can use this option multiple times.
@@ -242,6 +245,7 @@ SYNOPSIS
                                      -o PreferredAuthentications=hostbased,publickey
         --ssh-port port          ssh port to use for the connection. Default: 22.
         --ssh-program ssh        path to the ssh program to use. Default: ssh.
+        --ssh-sudo               use sudo to list and read the remote log files.
         --ssh-timeout second     timeout to ssh connection failure. Default: 10 sec.
         --ssh-user username      connection login name. Defaults to running user.
 
