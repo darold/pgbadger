@@ -15,12 +15,10 @@ setup consistent spacing in files. Please follow it!
 
 ## Keep documentation updated
 
-The first pgBadger documentation is `pgbadger --help`. `--help` fills the
-SYNOPSIS section in `doc/pgBadger.pod`. The DESCRIPTION section *must* be
-written directly in `doc/pgBadger.pod`. `README` is the text formatting of
-`doc/pgBadger.pod`. 
+The build copies the output of `pgbadger --help` into the SYNOPSIS section of
+`doc/pgBadger.pod`. Edit the DESCRIPTION section directly in `doc/pgBadger.pod`.
 
-After updating `doc/pdBadger.pod`, rebuild `README` and `README.md` with the following commands:
+After updating `doc/pgBadger.pod`, rebuild `README` and `README.md` with the following commands:
 ```shell
 $ perl Makefile.PL && make README
 ```
