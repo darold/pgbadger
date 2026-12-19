@@ -6187,36 +6187,58 @@ sub normalize_query
 
 	return if (!$orig_query);
 
+	# Some transformations are only needed when the query contains
+	# backslashes, double quotes or comments, look for them only once.
+	my $has_bslash = (index($orig_query, '\\') >= 0);
+
 	# replace \' and \ in string
-	$orig_query =~ s/[\\]'/ESCPQUOTE/gs;
-	$orig_query =~ s/[\\]/ESCAPEME/gs;
+	if ($has_bslash) {
+		$orig_query =~ s/[\\]'/ESCPQUOTE/gs;
+		$orig_query =~ s/[\\]/ESCAPEME/gs;
+	}
 
 	# Remove comments /* ... */
-	if (!$keep_comments) {
+	if (!$keep_comments && index($orig_query, '/*') >= 0) {
 		$orig_query =~ s/\/\*(.*?)\*\///gs;
 	}
 
 	# Keep case on object name between doublequote
-	my %objnames = ();
-	my $i = 0;
-	while ($orig_query =~ s/("[^"]+")/%%OBJNAME$i%%/) {
-		$objnames{$i} = $1;
-		$i++;
+	my @objnames = ();
+	if (index($orig_query, '"') >= 0)
+	{
+		# A single global substitution gives the same result than replacing
+		# each match one by one from the start of the string, except when
+		# the query contains two consecutive double quotes.
+		if (index($orig_query, '""') < 0) {
+			$orig_query =~ s/("[^"]+")/push(@objnames, $1); '%%OBJNAME' . $#objnames . '%%'/ge;
+		} else {
+			my $i = 0;
+			while ($orig_query =~ s/("[^"]+")/%%OBJNAME$i%%/) {
+				push(@objnames, $1);
+				$i++;
+			}
+		}
 	}
+
 	# Set the entire query lowercase
 	$orig_query = lc($orig_query);
 
 	# Restore object name
-	while ($orig_query =~ s/\%\%objname(\d+)\%\%/$objnames{$1}/gs) {};
-	%objnames = ();
+	if (index($orig_query, '%%objname') >= 0) {
+		while ($orig_query =~ s/\%\%objname(\d+)\%\%/$objnames[$1]/gs) {};
+	}
+	@objnames = ();
 
 	# Remove string content
-	$orig_query =~ s/\\'//gs;
-	$orig_query =~ s/'[^']*'/\?/gs;
-	$orig_query =~ s/\?(\?)+/\?/gs;
+	if (index($orig_query, "'") >= 0)
+	{
+		$orig_query =~ s/\\'//gs;
+		$orig_query =~ s/'[^']*'/\?/gs;
+		$orig_query =~ s/\?(\?)+/\?/gs;
+	}
 
 	# Remove comments starting with --
-	if (!$keep_comments) {
+	if (!$keep_comments && index($orig_query, '--') >= 0) {
 		$orig_query =~ s/\s*--[^\n]+[\n]/\n/gs;
 	}
 
@@ -6228,18 +6250,29 @@ sub normalize_query
 		$orig_query =~ s/^\s*begin\s*;\s*//gs
 	}
 
+	my $has_dquote = (index($orig_query, '"') >= 0);
+
 	# Normalise alias with quote
-	$orig_query =~ s/AS\s+"([^"]+)"/'AS "' . remove_alias($1) . '"'/eigs;
+	if ($has_dquote) {
+		$orig_query =~ s/AS\s+"([^"]+)"/'AS "' . remove_alias($1) . '"'/eigs;
+	}
 
 	# Remove NULL parameters
 	$orig_query =~ s/=\s*null/= \?/gs;
 
 	# remove temporary identifier between double quote
-	my %identifiers = ();
-	$i = 0;
-	while ($orig_query =~ s/"([^"]+)"/\%sqlident$i\%/) {
-		$identifiers{$i} = $1;
-		$i++;
+	my @identifiers = ();
+	if ($has_dquote)
+	{
+		if (index($orig_query, '""') < 0) {
+			$orig_query =~ s/"([^"]+)"/push(@identifiers, $1); '%sqlident' . $#identifiers . '%'/ge;
+		} else {
+			my $i = 0;
+			while ($orig_query =~ s/"([^"]+)"/\%sqlident$i\%/) {
+				push(@identifiers, $1);
+				$i++;
+			}
+		}
 	}
 
 	# Remove numbers
@@ -6252,7 +6285,9 @@ sub normalize_query
 	$orig_query =~ s/\$\d+/\?/gs;
 
 	# restore identifiers
-	$orig_query =~ s/\%sqlident(\d+)\%/"$identifiers{$1}"/gs;
+	if (index($orig_query, '%sqlident') >= 0) {
+		$orig_query =~ s/\%sqlident(\d+)\%/"$identifiers[$1]"/gs;
+	}
 
 	# Remove IN values
 	$orig_query =~ s/\bin\s*\([\'0x,\s\?]*\)/in (...)/gs;
@@ -6274,9 +6309,11 @@ sub normalize_query
 	# Remove any whitespace before a semicolon
 	$orig_query =~ s/\s+;/;/;
 
-        # restore \' in string
-        $orig_query =~ s/ESCPQUOTE/\\'/gis;
-        $orig_query =~ s/ESCAPEME/\\/gis;
+	# restore \' in string
+	if ($has_bslash || $orig_query =~ /escpquote|escapeme/i) {
+		$orig_query =~ s/ESCPQUOTE/\\'/gis;
+		$orig_query =~ s/ESCAPEME/\\/gis;
+	}
 
 	return $orig_query;
 }
@@ -6480,10 +6517,51 @@ sub convert_time
 	return $time;
 }
 
+# Return true when a top N list is full and the value given is lower or equal
+# to the smallest value of the list: the new entry would be removed just after
+# being added, there is no need to add it and to sort the list again.
+sub is_out_of_top
+{
+	my ($list, $val) = @_;
+
+	return 0 if (!defined $list || scalar @{$list} != $top);
+	foreach my $e (@{$list}) {
+		return 0 if ($val > $e->[0]);
+	}
+
+	return 1;
+}
+
+# Return the key of a hash of per-second statistics with the highest value
+# for the given counter, as a list of one element or an empty list if the hash
+# is empty. This replaces a full sort of the hash keys to get its first element,
+# in case of equality the first key found in the hash order is returned, like
+# the stable sort did.
+sub get_peak_key
+{
+	my ($h, $counter) = @_;
+
+	my $peak_key;
+	my $peak_val;
+	foreach my $k (keys %{$h})
+	{
+		my $v = $h->{$k}{$counter} || 0;
+		if (!defined $peak_key || $v > $peak_val) {
+			$peak_key = $k;
+			$peak_val = $v;
+		}
+	}
+
+	return (defined $peak_key) ? ($peak_key) : ();
+}
+
 # Stores the top N queries generating the biggest temporary file
 sub set_top_tempfile_info
 {
 	my ($curdb, $q, $sz, $date, $db, $user, $remote, $app, $info, $queryid) = @_;
+
+	# Nothing to do if the list is full and this entry is not greater than its smallest value
+	return if (&is_out_of_top($top_tempfile_info{$curdb}, $sz));
 
 	push(@{$top_tempfile_info{$curdb}}, [($sz, $date, $q, $db, $user, $remote, $app, $info, $queryid)]);
 
@@ -6504,6 +6582,7 @@ sub set_top_prepare_bind_sample
 	return if ($sample <= 0);
 
 	if ($type eq 'prepare') {
+		return if (&is_out_of_samples($prepare_info{$db}{$q}{samples}, $dt));
 		$prepare_info{$db}{$q}{samples}{$dt}{query}     = $q;
 		$prepare_info{$db}{$q}{samples}{$dt}{date}      = $t;
 		$prepare_info{$db}{$q}{samples}{$dt}{db}        = $dbname;
@@ -6522,6 +6601,7 @@ sub set_top_prepare_bind_sample
 	}
 
 	if ($type eq 'bind') {
+		return if (&is_out_of_samples($bind_info{$db}{$q}{samples}, $dt));
 		$bind_info{$db}{$q}{samples}{$dt}{query}        = $q;
 		$bind_info{$db}{$q}{samples}{$dt}{date}         = $t;
 		$bind_info{$db}{$q}{samples}{$dt}{db}           = $dbname;
@@ -6545,6 +6625,9 @@ sub set_top_cancelled_info
 {
 	my ($curdb, $q, $sz, $date, $db, $user, $remote, $app, $queryid) = @_;
 
+	# Nothing to do if the list is full and this entry is not greater than its smallest value
+	return if (&is_out_of_top($top_cancelled_info{$curdb}, $sz));
+
 	push(@{$top_cancelled_info{$curdb}}, [($sz, $date, $q, $db, $user, $remote, $app, $queryid)]);
 
 	my @tmp_top_cancelled_info = sort {$b->[0] <=> $a->[0]} @{$top_cancelled_info{$curdb}};
@@ -6559,6 +6642,9 @@ sub set_top_cancelled_info
 sub set_top_locked_info
 {
 	my ($curdb, $q, $dt, $date, $db, $user, $remote, $app, $queryid) = @_;
+
+	# Nothing to do if the list is full and this entry is not greater than its smallest value
+	return if (&is_out_of_top($top_locked_info{$curdb}, $dt));
 
 	push(@{$top_locked_info{$curdb}}, [($dt, $date, $q, $db, $user, $remote, $app, $queryid)]);
 
@@ -6575,6 +6661,9 @@ sub set_top_slowest
 {
 	my ($curdb, $q, $dt, $date, $db, $user, $remote, $app, $bind, $plan, $queryid) = @_;
 
+	# Nothing to do if the list is full and this entry is not greater than its smallest value
+	return if (&is_out_of_top($top_slowest{$curdb}, $dt));
+
 	push(@{$top_slowest{$curdb}}, [($dt, $date, $q, $db, $user, $remote, $app, $bind, $plan, $queryid)]);
 
 	my @tmp_top_slowest = sort {$b->[0] <=> $a->[0]} @{$top_slowest{$curdb}};
@@ -6585,12 +6674,30 @@ sub set_top_slowest
 	}
 }
 
+# Return true when the hash of samples, keyed by duration, is full and the
+# duration given is lower than all durations stored: the sample would be
+# removed just after being added. An equal duration overwrites a sample.
+sub is_out_of_samples
+{
+	my ($samples, $dt) = @_;
+
+	return 0 if (!defined $samples || scalar keys %{$samples} != $sample);
+	foreach my $k (keys %{$samples}) {
+		return 0 if ($dt >= $k);
+	}
+
+	return 1;
+}
+
 # Stores top N slowest sample queries
 sub set_top_sample
 {
 	my ($curdb, $norm, $q, $dt, $date, $db, $user, $remote, $app, $bind, $plan, $queryid, $lfile) = @_;
 
 	return if (!$norm || !$q || $sample <= 0);
+
+	# Nothing to do if all samples are already stored and this one is faster
+	return if (&is_out_of_samples($normalyzed_info{$curdb}{$norm}{samples}, $dt));
 
 	$normalyzed_info{$curdb}{$norm}{samples}{$dt}{query}	= $q;
 	$normalyzed_info{$curdb}{$norm}{samples}{$dt}{date}	= $date;
@@ -6742,7 +6849,7 @@ Total query duration: $fmt_duration
 First query: $overall_stat{$curdb}{'first_query_ts'}
 Last query: $overall_stat{$curdb}{'last_query_ts'}
 };
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{query} <=> $overall_stat{$curdb}{'peak'}{$a}{query}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'query')) {
 		print $fh "Query peak: ", &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{query}), " queries/s at $_";
 		last;
 	}
@@ -6783,7 +6890,7 @@ Average queries per sessions: $avg_queries
 Average queries duration per sessions: $avg_duration
 Average idle time per session: $avg_idle_time
 };
-		foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{session} <=> $overall_stat{$curdb}{'peak'}{$a}{session}} keys %{$overall_stat{$curdb}{'peak'}})
+		foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'session'))
 		{
 			next if (!$session_info{$curdb}{count});
 			print $fh "Session peak: ", &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{session}), " sessions at $_";
@@ -6793,7 +6900,7 @@ Average idle time per session: $avg_idle_time
 	if (!$disable_connection && $connection_info{$curdb}{count})
 	{
 		print $fh "Total number of connections: $connection_info{$curdb}{count}\n";
-		foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{connection} <=> $overall_stat{$curdb}{'peak'}{$a}{connection}} keys %{$overall_stat{$curdb}{'peak'}})
+		foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'connection'))
 		{
 			if ($overall_stat{$curdb}{'peak'}{$_}{connection} > 0) {
 				print $fh "Connection peak: ", &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{connection}), " conn/s at $_";
@@ -8043,7 +8150,7 @@ sub print_overall_statistics
 	$overall_stat{$curdb}{'last_query_ts'} ||= '-';
 	my $query_peak = 0;
 	my $query_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{query} <=> $overall_stat{$curdb}{'peak'}{$a}{query}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'query')) {
 		$query_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{query});
 		$query_peak_date = $_ if ($query_peak);
 		last;
@@ -8067,12 +8174,12 @@ sub print_overall_statistics
 	my $connection_peak_date = '';
 	my $session_peak = 0;
 	my $session_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{connection} <=> $overall_stat{$curdb}{'peak'}{$a}{connection}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'connection')) {
 		$connection_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{connection});
 		$connection_peak_date = $_ if ($connection_peak);
 		last;
 	}
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{session} <=> $overall_stat{$curdb}{'peak'}{$a}{session}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'session')) {
 		next if (!$session_count);
 		$session_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{session});
 		$session_peak_date = $_ if ($session_peak);
@@ -8486,14 +8593,14 @@ sub print_sql_traffic
 
 	my $query_peak = 0;
 	my $query_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{query} <=> $overall_stat{$curdb}{'peak'}{$a}{query}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'query')) {
 		$query_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{query});
 		$query_peak_date = $_ if ($query_peak);
 		last;
 	}
 	my $select_peak = 0;
 	my $select_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{select} <=> $overall_stat{$curdb}{'peak'}{$a}{select}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'select')) {
 		$select_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{select});
 		$select_peak_date = $_ if ($select_peak);
 		last;
@@ -8501,7 +8608,7 @@ sub print_sql_traffic
 
 	my $write_peak = 0;
 	my $write_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{write} <=> $overall_stat{$curdb}{'peak'}{$a}{write}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'write')) {
 		$write_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{write});
 		$write_peak_date = $_ if ($write_peak);
 		last;
@@ -8611,7 +8718,7 @@ sub print_pgbouncer_stats
 
 	my $request_peak = 0;
 	my $request_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{t_req} <=> $pgb_overall_stat{'peak'}{$a}{t_req}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 't_req')) {
 		$request_peak = &comma_numbers($pgb_overall_stat{'peak'}{$_}{t_req});
 		$request_peak_date = $_;
 		last;
@@ -8619,7 +8726,7 @@ sub print_pgbouncer_stats
 
 	my $inbytes_peak = 0;
 	my $inbytes_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{t_inbytes} <=> $pgb_overall_stat{'peak'}{$a}{t_inbytes}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 't_inbytes')) {
 		$inbytes_peak = &comma_numbers($pgb_overall_stat{'peak'}{$_}{t_inbytes});
 		$inbytes_peak_date = $_;
 		last;
@@ -8627,7 +8734,7 @@ sub print_pgbouncer_stats
 
 	my $outbytes_peak = 0;
 	my $outbytes_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{t_outbytes} <=> $pgb_overall_stat{'peak'}{$a}{t_outbytes}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 't_outbytes')) {
 		$outbytes_peak = &comma_numbers($pgb_overall_stat{'peak'}{$_}{t_outbytes});
 		$outbytes_peak_date = $_;
 		last;
@@ -8635,7 +8742,7 @@ sub print_pgbouncer_stats
 
 	my $avgduration_peak = 0;
 	my $avgduration_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{t_avgduration} <=> $pgb_overall_stat{'peak'}{$a}{t_avgduration}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 't_avgduration')) {
 		$avgduration_peak = &convert_time($pgb_overall_stat{'peak'}{$_}{t_avgduration});
 		$avgduration_peak_date = $_;
 		last;
@@ -8643,7 +8750,7 @@ sub print_pgbouncer_stats
 
 	my $avgwaiting_peak = 0;
 	my $avgwaiting_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{t_avgwaiting} <=> $pgb_overall_stat{'peak'}{$a}{t_avgwaiting}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 't_avgwaiting')) {
 		$avgwaiting_peak = &convert_time($pgb_overall_stat{'peak'}{$_}{t_avgwaiting});
 		$avgwaiting_peak_date = $_;
 		last;
@@ -9129,7 +9236,7 @@ sub print_established_connection
 
 	my $connection_peak = 0;
 	my $connection_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{connection} <=> $overall_stat{$curdb}{'peak'}{$a}{connection}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'connection')) {
 		$connection_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{connection});
 		$connection_peak_date = $_ if ($connection_peak);
 		last;
@@ -9161,7 +9268,7 @@ sub print_established_pgb_connection
 
 	my $connection_peak = 0;
 	my $connection_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{connection} <=> $pgb_overall_stat{'peak'}{$a}{connection}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 'connection')) {
 		$connection_peak = &comma_numbers($pgb_overall_stat{'peak'}{$_}{connection});
 		$connection_peak_date = $_;
 		last;
@@ -9682,7 +9789,7 @@ sub print_simultaneous_session
 
 	my $session_peak = 0;
 	my $session_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{session} <=> $overall_stat{$curdb}{'peak'}{$a}{session}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'session')) {
 		$session_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{session});
 		$session_peak_date = $_ if ($session_peak);
 		last;
@@ -9714,7 +9821,7 @@ sub print_simultaneous_pgb_session
 
 	my $session_peak = 0;
 	my $session_peak_date = '';
-	foreach (sort {$pgb_overall_stat{'peak'}{$b}{session} <=> $pgb_overall_stat{'peak'}{$a}{session}} keys %{$pgb_overall_stat{'peak'}}) {
+	foreach (&get_peak_key(\%{$pgb_overall_stat{'peak'}}, 'session')) {
 		$session_peak = &comma_numbers($pgb_overall_stat{'peak'}{$_}{session});
 		$session_peak_date = $_;
 		last;
@@ -10546,9 +10653,7 @@ sub print_checkpoint
 
 	my $checkpoint_wbuffer_peak = 0;
 	my $checkpoint_wbuffer_peak_date = '';
-	foreach (sort {
-			$overall_checkpoint{'peak'}{$b}{checkpoint_wbuffer} <=> $overall_checkpoint{'peak'}{$a}{checkpoint_wbuffer}
-		} keys %{$overall_checkpoint{'peak'}})
+	foreach (&get_peak_key(\%{$overall_checkpoint{'peak'}}, 'checkpoint_wbuffer'))
 	{
 		$checkpoint_wbuffer_peak = &comma_numbers($overall_checkpoint{'peak'}{$_}{checkpoint_wbuffer});
 		$checkpoint_wbuffer_peak_date = $_;
@@ -10556,9 +10661,7 @@ sub print_checkpoint
 	}
 	my $walfile_usage_peak = 0;
 	my $walfile_usage_peak_date = '';
-	foreach (sort {
-			$overall_checkpoint{'peak'}{$b}{walfile_usage} <=> $overall_checkpoint{'peak'}{$a}{walfile_usage}
-		} keys %{$overall_checkpoint{'peak'}})
+	foreach (&get_peak_key(\%{$overall_checkpoint{'peak'}}, 'walfile_usage'))
 	{
 		$walfile_usage_peak = &comma_numbers($overall_checkpoint{'peak'}{$_}{walfile_usage});
 		$walfile_usage_peak_date = $_;
@@ -10566,9 +10669,7 @@ sub print_checkpoint
 	}
 	my $checkpoint_distance_peak = 0;
 	my $checkpoint_distance_peak_date = '';
-	foreach (sort {
-			$overall_checkpoint{'peak'}{$b}{distance} <=> $overall_checkpoint{'peak'}{$a}{distance}
-		} keys %{$overall_checkpoint{'peak'}})
+	foreach (&get_peak_key(\%{$overall_checkpoint{'peak'}}, 'distance'))
 	{
 		$checkpoint_distance_peak = &comma_numbers(sprintf("%.2f", $overall_checkpoint{'peak'}{$_}{distance}/1024));
 		$checkpoint_distance_peak_date = $_;
@@ -10981,7 +11082,7 @@ sub print_temporary_file
 
 	my $tempfile_size_peak = 0;
 	my $tempfile_size_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{tempfile_size} <=> $overall_stat{$curdb}{'peak'}{$a}{tempfile_size}} keys %{$overall_stat{$curdb}{'peak'}})
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'tempfile_size'))
 	{
 		$tempfile_size_peak = &pretty_print_size($overall_stat{$curdb}{'peak'}{$_}{tempfile_size});
 		$tempfile_size_peak_date = $_ if ($tempfile_size_peak);
@@ -11010,7 +11111,7 @@ $drawn_graphs{temporarydata_graph}
 
 	my $tempfile_count_peak = 0;
 	my $tempfile_count_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{tempfile_count} <=> $overall_stat{$curdb}{'peak'}{$a}{tempfile_count}} keys %{$overall_stat{$curdb}{'peak'}})
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'tempfile_count'))
 	{
 		$tempfile_count_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{tempfile_count});
 		$tempfile_count_peak_date = $_ if ($tempfile_count_peak);
@@ -11156,7 +11257,7 @@ sub print_cancelled_queries
 
 	my $cancelled_count_peak = 0;
 	my $cancelled_count_peak_date = '';
-	foreach (sort {$overall_stat{$curdb}{'peak'}{$b}{cancelled_count} <=> $overall_stat{$curdb}{'peak'}{$a}{cancelled_count}} keys %{$overall_stat{$curdb}{'peak'}}) {
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'cancelled_count')) {
 		$cancelled_count_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{cancelled_count});
 		$cancelled_count_peak_date = $_;
 		last;
@@ -11378,9 +11479,7 @@ sub print_vacuum
 
 	my $vacuum_size_peak = 0;
 	my $vacuum_size_peak_date = '';
-	foreach (sort {
-			$overall_stat{$curdb}{'peak'}{$b}{vacuum_size} <=> $overall_stat{$curdb}{'peak'}{$a}{vacuum_size}
-		} keys %{$overall_stat{$curdb}{'peak'}})
+	foreach (&get_peak_key(\%{$overall_stat{$curdb}{'peak'}}, 'vacuum_size'))
 	{
 		$vacuum_size_peak = &comma_numbers($overall_stat{$curdb}{'peak'}{$_}{vacuum_size});
 		$vacuum_size_peak_date = $_;
@@ -15752,6 +15851,10 @@ sub load_stats
 	my %_prepare_info = %{$stats{prepare_info}};
 	my %_bind_info = %{$stats{bind_info}};
 
+	# Data are now referenced by the variables above only, they will be
+	# freed as soon as they have been merged to reduce the memory footprint.
+	%stats = ();
+
 	### overall_stat ###
 	# Those a used to update the progress bar and are not related to any database
 	$overall_stat{'queries_number'} += $_overall_stat{'queries_number'};
@@ -15854,6 +15957,9 @@ sub load_stats
 		$overall_checkpoint{peak}{$k}{estimate} += $_overall_checkpoint{peak}{$k}{estimate};
 	}
 
+	%_overall_stat = ();
+	%_overall_checkpoint = ();
+
 	### pgbouncer related overall stats ###
 	foreach my $k (keys %{$_pgb_overall_stat{peak}})
 	{
@@ -15871,6 +15977,8 @@ sub load_stats
 	}
 	$pgb_overall_stat{histogram}{session_total} += $_pgb_overall_stat{histogram}{session_total};
 
+	%_pgb_overall_stat = ();
+
 	### Logs level ###
 	foreach my $l (qw(LOG WARNING ERROR FATAL PANIC DETAIL HINT STATEMENT CONTEXT EVENTLOG))
 	{
@@ -15880,6 +15988,8 @@ sub load_stats
 		}
 	}
 
+	%_logs_type = ();
+
 	### Errors code ###
 	foreach my $curdb (keys %_errors_code)
 	{
@@ -15887,6 +15997,8 @@ sub load_stats
 			$errors_code{$curdb}{$c} += $_errors_code{$curdb}{$c};
 		}
 	}
+
+	%_errors_code = ();
 
 	### database_info ###
 	foreach my $curdb (keys %_database_info)
@@ -15898,6 +16010,8 @@ sub load_stats
 		}
 	}
 
+	%_database_info = ();
+
 	### application_info ###
 	foreach my $curdb (keys %_application_info)
 	{
@@ -15907,6 +16021,8 @@ sub load_stats
 			}
 		}
 	}
+
+	%_application_info = ();
 
 	### user_info ###
 	foreach my $curdb (keys %_user_info)
@@ -15918,6 +16034,8 @@ sub load_stats
 		}
 	}
 
+	%_user_info = ();
+
 	### host_info ###
 	foreach my $curdb (keys %_host_info)
 	{
@@ -15928,6 +16046,8 @@ sub load_stats
 		}
 	}
 
+
+	%_host_info = ();
 
 	### connection_info ###
 	foreach my $curdb (keys %_connection_info)
@@ -15967,6 +16087,8 @@ sub load_stats
 		}
 	}
 
+	%_connection_info = ();
+
 	### pgbouncer connection_info ###
 	foreach my $db (keys %{ $_pgb_connection_info{database} }) {
 		$pgb_connection_info{database}{$db} += $_pgb_connection_info{database}{$db};
@@ -16002,6 +16124,8 @@ sub load_stats
 			$pgb_connection_info{chronos}{$day}{$hour}{count} += $_pgb_connection_info{chronos}{$day}{$hour}{count}
 		}
 	}
+
+	%_pgb_connection_info = ();
 
 	### log_files ###
 	foreach my $f (@_log_files) {
@@ -16045,6 +16169,8 @@ sub load_stats
 		}
 	}
 
+	%_error_info = ();
+
 	### pgbouncer error_info ###
 	foreach my $q (keys %_pgb_error_info)
 	{
@@ -16071,6 +16197,8 @@ sub load_stats
 		}
 	}
 
+	%_pgb_error_info = ();
+
 	### pgbouncer pool_info ###
 	foreach my $q (keys %_pgb_pool_info)
 	{
@@ -16086,6 +16214,8 @@ sub load_stats
 			}
 		}
 	}
+
+	%_pgb_pool_info = ();
 
 	### per_minute_info ###
 	foreach my $curdb (keys %_per_minute_info)
@@ -16185,6 +16315,8 @@ sub load_stats
 		}
 	}
 
+	%_per_minute_info = ();
+
 	### pgbouncer per_minute_info ###
 	foreach my $day (keys %_pgb_per_minute_info)
 	{
@@ -16209,6 +16341,8 @@ sub load_stats
 			}
 		}
 	}
+
+	%_pgb_per_minute_info = ();
 
 	### lock_info ###
 	foreach my $curdb (keys %_lock_info)
@@ -16237,6 +16371,8 @@ sub load_stats
 			}
 		}
 	}
+
+	%_lock_info = ();
 
 	### nlines ###
 	$nlines += $_nlines;
@@ -16350,6 +16486,8 @@ sub load_stats
 		}
 	}
 
+	%_normalyzed_info = ();
+
 	### session_info ###
 	foreach my $curdb (keys %_session_info)
 	{
@@ -16391,6 +16529,8 @@ sub load_stats
 		}
 	}
 
+	%_session_info = ();
+
 	### pgbouncer session_info ###
 	foreach my $db (keys %{ $_pgb_session_info{database}})
 	{
@@ -16424,6 +16564,8 @@ sub load_stats
 	}
 
 
+	%_pgb_session_info = ();
+
 	### tempfile_info ###
 	foreach my $curdb (keys %_tempfile_info)
 	{
@@ -16435,6 +16577,8 @@ sub load_stats
 			if defined $_tempfile_info{$curdb}{maxsize} and ( not defined $tempfile_info{$curdb}{maxsize}
 				or $tempfile_info{$curdb}{maxsize} < $_tempfile_info{$curdb}{maxsize} );
 	}
+
+	%_tempfile_info = ();
 
 	### top_slowest ###
 	foreach my $curdb (keys %_top_slowest)
@@ -16448,6 +16592,8 @@ sub load_stats
 		}
 	}
 
+	%_top_slowest = ();
+
 	### top_locked ###
 	foreach my $curdb (keys %_top_locked_info)
 	{
@@ -16460,6 +16606,8 @@ sub load_stats
 		}
 	}
 
+	%_top_locked_info = ();
+
 	### top_tempfile ###
 	foreach my $curdb (keys %_top_tempfile_info)
 	{
@@ -16471,6 +16619,8 @@ sub load_stats
 			last if ($i == $end_top);
 		}
 	}
+
+	%_top_tempfile_info = ();
 
 	### checkpoint_info ###
 	foreach my $c (keys %{ $_checkpoint_info{starting} }) {
@@ -16487,6 +16637,8 @@ sub load_stats
 	$checkpoint_info{estimate} += $_checkpoint_info{estimate};
 	$checkpoint_info{warning} += $_checkpoint_info{warning};
 	$checkpoint_info{warning_seconds} += $_checkpoint_info{warning_seconds};
+
+	%_checkpoint_info = ();
 
 	#### Autovacuum info ####
 	foreach my $curdb (keys %_autovacuum_info)
@@ -16531,6 +16683,8 @@ sub load_stats
 		}
 	}
 
+	%_autovacuum_info = ();
+
 	#### Autoanalyze info ####
 	foreach my $curdb (keys %_autoanalyze_info)
 	{
@@ -16552,6 +16706,8 @@ sub load_stats
 			$autoanalyze_info{$curdb}{peak}{system_usage}{date} = $_autoanalyze_info{$curdb}{peak}{system_usage}{date};
 		}
 	}
+
+	%_autoanalyze_info = ();
 
 	### prepare_info ###
 	foreach my $curdb (keys %_prepare_info)
@@ -16650,6 +16806,8 @@ sub load_stats
 			}
 		}
 	}
+
+	%_prepare_info = ();
 
 	### bind_info ###
 	foreach my $curdb (keys %_bind_info)
@@ -16756,6 +16914,8 @@ sub load_stats
 			$DBLIST{$db} = 1;
 		}
 	}
+
+	%_bind_info = ();
 
 	return 1;
 }
@@ -18247,33 +18407,34 @@ sub set_current_infos
 {
 
 	my $t_pid = shift;
+	my $ci = ($cur_info{$t_pid} //= {});
 
-	$cur_info{$t_pid}{year}      = $prefix_vars{'t_year'} if (!$cur_info{$t_pid}{year});
-	$cur_info{$t_pid}{month}     = $prefix_vars{'t_month'} if (!$cur_info{$t_pid}{month});
-	$cur_info{$t_pid}{day}       = $prefix_vars{'t_day'} if (!$cur_info{$t_pid}{day});
-	$cur_info{$t_pid}{hour}      = $prefix_vars{'t_hour'} if (!exists $cur_info{$t_pid}{hour} || ($cur_info{$t_pid}{hour} eq ''));
-	$cur_info{$t_pid}{min}       = $prefix_vars{'t_min'} if (!exists $cur_info{$t_pid}{min} || ($cur_info{$t_pid}{min} eq ''));
-	$cur_info{$t_pid}{sec}       = $prefix_vars{'t_sec'} if (!exists $cur_info{$t_pid}{sec} || ($cur_info{$t_pid}{sec} eq ''));
-	$cur_info{$t_pid}{ms}        = $prefix_vars{'t_ms'} if (!exists $cur_info{$t_pid}{ms} || ($cur_info{$t_pid}{ms} eq ''));
-	$cur_info{$t_pid}{timestamp} = $prefix_vars{'t_timestamp'} if (!$cur_info{$t_pid}{timestamp});
-	$cur_info{$t_pid}{ident}     = $prefix_vars{'t_ident'} if (!$cur_info{$t_pid}{ident});
-	$cur_info{$t_pid}{query}     = $prefix_vars{'t_query'} if (!$cur_info{$t_pid}{query});
-	$cur_info{$t_pid}{queryid}   = $prefix_vars{'t_queryid'} if (!$cur_info{$t_pid}{queryid});
-	$cur_info{$t_pid}{duration}  = $prefix_vars{'t_duration'} if (!$cur_info{$t_pid}{duration});
-	$cur_info{$t_pid}{pid}       = $prefix_vars{'t_pid'} if (!$cur_info{$t_pid}{pid});
-	$cur_info{$t_pid}{session}   = $prefix_vars{'t_session_line'} if (!$cur_info{$t_pid}{session});
-	$cur_info{$t_pid}{loglevel}  = $prefix_vars{'t_loglevel'} if (!$cur_info{$t_pid}{loglevel});
-	$cur_info{$t_pid}{origloglevel}= $prefix_vars{'t_origloglevel'} if (exists $prefix_vars{'t_origloglevel'});
-	$cur_info{$t_pid}{dbname}    = $prefix_vars{'t_dbname'} if (!$cur_info{$t_pid}{dbname});
-	$cur_info{$t_pid}{dbuser}    = $prefix_vars{'t_dbuser'} if (!$cur_info{$t_pid}{dbuser});
-	$cur_info{$t_pid}{dbclient}  = $prefix_vars{'t_client'} || $prefix_vars{'t_dbclient'} if (!$cur_info{$t_pid}{dbclient});
-	$cur_info{$t_pid}{dbappname} = $prefix_vars{'t_appname'} if (!$cur_info{$t_pid}{dbappname});
-	$cur_info{$t_pid}{bind}      = $prefix_vars{'t_bind'} if (!$cur_info{$t_pid}{bind});
-	$cur_info{$t_pid}{sqlstate}  = $prefix_vars{'t_sqlstate'} if (!$cur_info{$t_pid}{sqlstate});
-	$cur_info{$t_pid}{backendtype}  = $prefix_vars{'t_backend_type'} if (!$cur_info{$t_pid}{backendtype});
-	$cur_info{$t_pid}{logfile}   = $current_log_file if ($current_log_file);
+	$ci->{year}      = $prefix_vars{'t_year'} if (!$ci->{year});
+	$ci->{month}     = $prefix_vars{'t_month'} if (!$ci->{month});
+	$ci->{day}       = $prefix_vars{'t_day'} if (!$ci->{day});
+	$ci->{hour}      = $prefix_vars{'t_hour'} if (!exists $ci->{hour} || ($ci->{hour} eq ''));
+	$ci->{min}       = $prefix_vars{'t_min'} if (!exists $ci->{min} || ($ci->{min} eq ''));
+	$ci->{sec}       = $prefix_vars{'t_sec'} if (!exists $ci->{sec} || ($ci->{sec} eq ''));
+	$ci->{ms}        = $prefix_vars{'t_ms'} if (!exists $ci->{ms} || ($ci->{ms} eq ''));
+	$ci->{timestamp} = $prefix_vars{'t_timestamp'} if (!$ci->{timestamp});
+	$ci->{ident}     = $prefix_vars{'t_ident'} if (!$ci->{ident});
+	$ci->{query}     = $prefix_vars{'t_query'} if (!$ci->{query});
+	$ci->{queryid}   = $prefix_vars{'t_queryid'} if (!$ci->{queryid});
+	$ci->{duration}  = $prefix_vars{'t_duration'} if (!$ci->{duration});
+	$ci->{pid}       = $prefix_vars{'t_pid'} if (!$ci->{pid});
+	$ci->{session}   = $prefix_vars{'t_session_line'} if (!$ci->{session});
+	$ci->{loglevel}  = $prefix_vars{'t_loglevel'} if (!$ci->{loglevel});
+	$ci->{origloglevel}= $prefix_vars{'t_origloglevel'} if (exists $prefix_vars{'t_origloglevel'});
+	$ci->{dbname}    = $prefix_vars{'t_dbname'} if (!$ci->{dbname});
+	$ci->{dbuser}    = $prefix_vars{'t_dbuser'} if (!$ci->{dbuser});
+	$ci->{dbclient}  = $prefix_vars{'t_client'} || $prefix_vars{'t_dbclient'} if (!$ci->{dbclient});
+	$ci->{dbappname} = $prefix_vars{'t_appname'} if (!$ci->{dbappname});
+	$ci->{bind}      = $prefix_vars{'t_bind'} if (!$ci->{bind});
+	$ci->{sqlstate}  = $prefix_vars{'t_sqlstate'} if (!$ci->{sqlstate});
+	$ci->{backendtype}  = $prefix_vars{'t_backend_type'} if (!$ci->{backendtype});
+	$ci->{logfile}   = $current_log_file if ($current_log_file);
 	# Store current report name and list of database
-	$cur_info{$t_pid}{cur_db} = set_current_db($cur_info{$t_pid}{dbname});
+	$ci->{cur_db} = set_current_db($ci->{dbname});
 }
 
 # Return the timestamp of the current entry of a backend in milliseconds,
@@ -18381,42 +18542,45 @@ sub store_queries
 	# Incomplete statement will be treated next loop
 	return 0 if (!exists $cur_info{$t_pid} || scalar keys %{$cur_info{$t_pid}} == 0);
 
+	# Use a reference to the current entry to avoid repeated hash lookups
+	my $ci = $cur_info{$t_pid};
+
 	# With separate log_duration and log_statement wait duration before storing the entry
 	return 0 if (!$end && $log_duration
-		&& (!exists $cur_info{$t_pid}{duration} || $cur_info{$t_pid}{duration} eq '')
-		&& (!exists $cur_info{$t_pid}{query} || $cur_info{$t_pid}{query} ne ''));
+		&& (!exists $ci->{duration} || $ci->{duration} eq '')
+		&& (!exists $ci->{query} || $ci->{query} ne ''));
 
 	# Remove comments if required
 	if ($remove_comment) {
-		$cur_info{$t_pid}{query} =~ s/\/\*(.*?)\*\///gs;
+		$ci->{query} =~ s/\/\*(.*?)\*\///gs;
 	}
 
 	if ($#include_pid >= 0) {
 		return 1 if (!grep(/^$t_pid$/, @include_pid));
 	}
 	if ($#include_session >= 0) {
-		return 1 if (!grep(/^$cur_info{$t_pid}{session}$/, @include_session));
+		return 1 if (!grep(/^$ci->{session}$/, @include_session));
 	}
 
 	# In dump all queries mode we just print the query to output file
-	if ($dump_all_queries && $cur_info{$t_pid}{loglevel} eq 'LOG')
+	if ($dump_all_queries && $ci->{loglevel} eq 'LOG')
 	{
 		# Replace bind parameters values in the query if any
-		if (exists $cur_info{$t_pid}{parameters} && ($cur_info{$t_pid}{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
+		if (exists $ci->{parameters} && ($ci->{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
 		{
-			my @t_res = $cur_info{$t_pid}{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
-			$cur_info{$t_pid}{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
+			my @t_res = $ci->{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
+			$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
 		}
 		else
 		{
 			# parameters from EXECUTE statements
-			my @t_res = split(/[\s]*,[\s]*/, $cur_info{$t_pid}{parameters});
-			$cur_info{$t_pid}{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
+			my @t_res = split(/[\s]*,[\s]*/, $ci->{parameters});
+			$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
 		}
-		return if ($cur_info{$t_pid}{query} =~ /^[Pp]arameters:/);
+		return if ($ci->{query} =~ /^[Pp]arameters:/);
 		print $fh "# Query #", $query_numbering++, "\n" if ($query_numbering);
-		$cur_info{$t_pid}{query} .= ';' if ($cur_info{$t_pid}{query} !~ /;\s*$/s);
-		print $fh "$cur_info{$t_pid}{query}\n";
+		$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
+		print $fh "$ci->{query}\n";
 		$overall_stat{'queries_number'}++;
 		return 1;
 	}
@@ -18427,131 +18591,131 @@ sub store_queries
 	}
 
 	# Cleanup and pre-normalize the current query
-	$cur_info{$t_pid}{query} =~ s/^\s+//s;
-	$cur_info{$t_pid}{query} =~ s/[\s;]+$//s;
+	$ci->{query} =~ s/^\s+//s;
+	$ci->{query} =~ s/[\s;]+$//s;
 
 	# Just store normalized query when --normalized-only is used
-	if ($dump_normalized_only && $cur_info{$t_pid}{query})
+	if ($dump_normalized_only && $ci->{query})
 	{
 		# Add a semi-colon at end of the query
-		$cur_info{$t_pid}{query} .= ';' if ($cur_info{$t_pid}{query} !~ /;\s*$/s);
+		$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
 
 		# Normalize query
-		my $normalized = &normalize_query($cur_info{$t_pid}{query});
+		my $normalized = &normalize_query($ci->{query});
 
 		# Store normalized query count
-		$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{count}++;
+		$normalyzed_info{$ci->{cur_db}}{$normalized}{count}++;
 
 		return 1;
 	}
 
 	# Replace bind parameters values in the query if any
-	if (exists $cur_info{$t_pid}{parameters} && ($cur_info{$t_pid}{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
+	if (exists $ci->{parameters} && ($ci->{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
 	{
-		my @t_res = $cur_info{$t_pid}{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
-		$cur_info{$t_pid}{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
+		my @t_res = $ci->{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
+		$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
 	}
 	else
 	{
 		# parameters from EXECUTE statements
-		my @t_res = split(/[\s]*,[\s]*/, $cur_info{$t_pid}{parameters});
-		$cur_info{$t_pid}{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
+		my @t_res = split(/[\s]*,[\s]*/, $ci->{parameters});
+		$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
 	}
 
 	# Associate the full query to the temporary files waiting for it
-	if ($cur_info{$t_pid}{query} ne '' && exists $cur_temp_info{$t_pid}
+	if ($ci->{query} ne '' && exists $cur_temp_info{$t_pid}
 		&& $cur_temp_info{$t_pid}{wait_query})
 	{
 		delete $cur_temp_info{$t_pid}{wait_query};
-		$cur_temp_info{$t_pid}{query} = $cur_info{$t_pid}{query};
+		$cur_temp_info{$t_pid}{query} = $ci->{query};
 		# Same sample key and information than the query entry itself
-		$cur_temp_info{$t_pid}{duration} = $cur_info{$t_pid}{duration};
-		$cur_temp_info{$t_pid}{bind} = $cur_info{$t_pid}{bind};
+		$cur_temp_info{$t_pid}{duration} = $ci->{duration};
+		$cur_temp_info{$t_pid}{bind} = $ci->{bind};
 		&store_temporary_and_lock_infos($t_pid);
 	}
 
 	# We only process stored object with query here
-	if ($cur_info{$t_pid}{query})
+	if ($ci->{query})
 	{
 		# Should we just want select queries
 		if ($select_only) {
-			return 1 if ($cur_info{$t_pid}{query} !~ /^SELECT/is);
+			return 1 if ($ci->{query} !~ /^SELECT/is);
 		}
 
 		# Should we have to exclude some queries
-		return 1 if ($#exclude_query >= 0 && &is_excluded_query($cur_info{$t_pid}{query}));
+		return 1 if ($#exclude_query >= 0 && &is_excluded_query($ci->{query}));
 
 		# Should we have to include only some queries
-		return 1 if ($#include_query >= 0 && !&is_included_query($cur_info{$t_pid}{query}));
+		return 1 if ($#include_query >= 0 && !&is_included_query($ci->{query}));
 
 		# Truncate the query if requested by the user
 		if ($maxlength > 0) {
-			&maxlen_truncate($cur_info{$t_pid}{query});
+			&maxlen_truncate($ci->{query});
 		}
 	}
 
 	# We only process stored object with query here
-	if ($cur_info{$t_pid}{statement})
+	if ($ci->{statement})
 	{
 		# Truncate the statement if requested by the user
 		if ($maxlength > 0) {
-			&maxlen_truncate($cur_info{$t_pid}{statement});
+			&maxlen_truncate($ci->{statement});
 		}
 	}
 
-	my $cur_day_str = "$cur_info{$t_pid}{year}$cur_info{$t_pid}{month}$cur_info{$t_pid}{day}";
-	my $cur_hour_str = "$cur_info{$t_pid}{hour}";
+	my $cur_day_str = "$ci->{year}$ci->{month}$ci->{day}";
+	my $cur_hour_str = "$ci->{hour}";
 
 	# Store the collected information into global statistics
-	if ($cur_info{$t_pid}{loglevel} =~ $main_error_regex)
+	if ($ci->{loglevel} =~ $main_error_regex)
 	{
 		# Add log level at beginning of the query and normalize it
-		$cur_info{$t_pid}{query} = $cur_info{$t_pid}{loglevel} . ":  " . $cur_info{$t_pid}{query};
-		my $normalized_error = &normalize_error($cur_info{$t_pid}{query});
+		$ci->{query} = $ci->{loglevel} . ":  " . $ci->{query};
+		my $normalized_error = &normalize_error($ci->{query});
 
 		# Stores total and normalized error count
 		$overall_stat{'errors_number'}++;
-		$overall_stat{$cur_info{$t_pid}{cur_db}}{'errors_number'}++;
-		$error_info{$cur_info{$t_pid}{cur_db}}{$normalized_error}{count}++;
+		$overall_stat{$ci->{cur_db}}{'errors_number'}++;
+		$error_info{$ci->{cur_db}}{$normalized_error}{count}++;
 
 		# Stores normalized error count per time
-		$error_info{$cur_info{$t_pid}{cur_db}}{$normalized_error}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{count}++;
-		$error_info{$cur_info{$t_pid}{cur_db}}{$normalized_error}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{min}{$cur_info{$t_pid}{min}}++;
+		$error_info{$ci->{cur_db}}{$normalized_error}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{count}++;
+		$error_info{$ci->{cur_db}}{$normalized_error}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{min}{$ci->{min}}++;
 
 		# Stores log level count per minute
-		if (!exists $cur_info{$t_pid}{origloglevel}) {
-			$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{log_level}{$cur_info{$t_pid}{loglevel}}++;
+		if (!exists $ci->{origloglevel}) {
+			$per_minute_info{$ci->{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$ci->{min}}{log_level}{$ci->{loglevel}}++;
 		} else {
-			$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{log_level}{$cur_info{$t_pid}{origloglevel}}++;
+			$per_minute_info{$ci->{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$ci->{min}}{log_level}{$ci->{origloglevel}}++;
 		}
 
 		# Stores normalized query samples
 		if ($sample > 0)
 		{
-			my $cur_last_log_timestamp = "$cur_info{$t_pid}{year}-$cur_info{$t_pid}{month}-$cur_info{$t_pid}{day} " .
-							"$cur_info{$t_pid}{hour}:$cur_info{$t_pid}{min}:$cur_info{$t_pid}{sec}";
-			&set_top_error_sample( $cur_info{$t_pid}{cur_db},	$normalized_error,
+			my $cur_last_log_timestamp = "$ci->{year}-$ci->{month}-$ci->{day} " .
+							"$ci->{hour}:$ci->{min}:$ci->{sec}";
+			&set_top_error_sample( $ci->{cur_db},	$normalized_error,
 									$cur_last_log_timestamp,
-									$cur_info{$t_pid}{query},
-									$cur_info{$t_pid}{detail},
-									$cur_info{$t_pid}{context},
-									$cur_info{$t_pid}{statement},
-									$cur_info{$t_pid}{hint},
-									$cur_info{$t_pid}{dbname},
-									$cur_info{$t_pid}{dbuser},
-									$cur_info{$t_pid}{dbappname},
-									$cur_info{$t_pid}{dbclient},
-									$cur_info{$t_pid}{sqlstate},
-									$cur_info{$t_pid}{queryid},
-									$cur_info{$t_pid}{logfile}
+									$ci->{query},
+									$ci->{detail},
+									$ci->{context},
+									$ci->{statement},
+									$ci->{hint},
+									$ci->{dbname},
+									$ci->{dbuser},
+									$ci->{dbappname},
+									$ci->{dbclient},
+									$ci->{sqlstate},
+									$ci->{queryid},
+									$ci->{logfile}
 			);
 		}
 
 	}
-	elsif ($cur_info{$t_pid}{loglevel} eq 'LOG')
+	elsif ($ci->{loglevel} eq 'LOG')
 	{
 		# Special case for auto_explain plan with csv and json logs
-		if ((!exists $cur_plan_info{$t_pid}{plan} || $cur_plan_info{$t_pid}{plan} eq '') && $cur_info{$t_pid}{query} =~ s/^Query Text: ([^;]+);(.*)/$1/s)
+		if ((!exists $cur_plan_info{$t_pid}{plan} || $cur_plan_info{$t_pid}{plan} eq '') && $ci->{query} =~ s/^Query Text: ([^;]+);(.*)/$1/s)
 		{
 			$cur_plan_info{$t_pid}{plan} = $2;
 		}
@@ -18580,37 +18744,37 @@ sub store_queries
 					} elsif ($l =~ /<Plan>/) {
 						$key = 'plan' ;
 					}
-					$cur_info{$t_pid}{$key} .= "$l\n";
+					$ci->{$key} .= "$l\n";
 				}
 				# YAML format
-				if ($cur_info{$t_pid}{query} =~ s/Query Text: "//s) {
-					$cur_info{$t_pid}{query} =~ s/"$//s;
-					$cur_info{$t_pid}{plan} .= "\n";
+				if ($ci->{query} =~ s/Query Text: "//s) {
+					$ci->{query} =~ s/"$//s;
+					$ci->{plan} .= "\n";
 				# TEXT format
-				} elsif ($cur_info{$t_pid}{query} =~ s/Query Text: ([^"]+)/$1/s) {
-					$cur_info{$t_pid}{plan} .= "\n";
-					if ($cur_info{$t_pid}{query} =~ s/Query (Parameters: .*\$\d+ = '[^']*')//s) {
-						$cur_info{$t_pid}{plan} .= "$1";
+				} elsif ($ci->{query} =~ s/Query Text: ([^"]+)/$1/s) {
+					$ci->{plan} .= "\n";
+					if ($ci->{query} =~ s/Query (Parameters: .*\$\d+ = '[^']*')//s) {
+						$ci->{plan} .= "$1";
 					}
 
 				# JSON format
-				} elsif ($cur_info{$t_pid}{query} =~ s/.*"Query Text": "//s) {
-					$cur_info{$t_pid}{query} =~ s/"$//s;
-					$cur_info{$t_pid}{plan} = "  [\n    {\n" . $cur_info{$t_pid}{plan} . "  ]\n";
-				} elsif ($cur_info{$t_pid}{query} =~ s/.*<Query-Text>//s) {
-					$cur_info{$t_pid}{query} =~ s/<\/Query-Text>//s;
-					$cur_info{$t_pid}{plan} .= "\n";
+				} elsif ($ci->{query} =~ s/.*"Query Text": "//s) {
+					$ci->{query} =~ s/"$//s;
+					$ci->{plan} = "  [\n    {\n" . $ci->{plan} . "  ]\n";
+				} elsif ($ci->{query} =~ s/.*<Query-Text>//s) {
+					$ci->{query} =~ s/<\/Query-Text>//s;
+					$ci->{plan} .= "\n";
 					if ($extens eq 'html') {
-						$cur_info{$t_pid}{plan} =~ s/</&lt;/gs;
-						$cur_info{$t_pid}{plan} =~ s/>/&gt;/gs;
+						$ci->{plan} =~ s/</&lt;/gs;
+						$ci->{plan} =~ s/>/&gt;/gs;
 					}
 				}
 			}
 			delete $cur_plan_info{$t_pid};
 		}
 
-		my $cur_last_log_timestamp = "$cur_info{$t_pid}{year}-$cur_info{$t_pid}{month}-$cur_info{$t_pid}{day} " .
-						"$cur_info{$t_pid}{hour}:$cur_info{$t_pid}{min}:$cur_info{$t_pid}{sec}";
+		my $cur_last_log_timestamp = "$ci->{year}-$ci->{month}-$ci->{day} " .
+						"$ci->{hour}:$ci->{min}:$ci->{sec}";
 
 		# Do not count twice an execution already stored from its counterpart
 		# message (log_min_duration_statement vs auto_explain), only complete
@@ -18620,79 +18784,80 @@ sub store_queries
 			# Stores global statistics
 
 			$overall_stat{'queries_number'}++;
-			$overall_stat{$cur_info{$t_pid}{cur_db}}{'queries_number'}++;
-			$overall_stat{$cur_info{$t_pid}{cur_db}}{'queries_duration'}{'execute'} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+			$overall_stat{$ci->{cur_db}}{'queries_number'}++;
+			$overall_stat{$ci->{cur_db}}{'queries_duration'}{'execute'} += $ci->{duration} if ($ci->{duration});
 
-			if (!$overall_stat{$cur_info{$t_pid}{cur_db}}{'first_query_ts'} || ($overall_stat{$cur_info{$t_pid}{cur_db}}{'first_query_ts'} gt $cur_last_log_timestamp)) {
-				$overall_stat{$cur_info{$t_pid}{cur_db}}{'first_query_ts'}   = $cur_last_log_timestamp;
+			if (!$overall_stat{$ci->{cur_db}}{'first_query_ts'} || ($overall_stat{$ci->{cur_db}}{'first_query_ts'} gt $cur_last_log_timestamp)) {
+				$overall_stat{$ci->{cur_db}}{'first_query_ts'}   = $cur_last_log_timestamp;
 			}
-			if (!$overall_stat{$cur_info{$t_pid}{cur_db}}{'last_query_ts'} || ($overall_stat{$cur_info{$t_pid}{cur_db}}{'last_query_ts'} lt $cur_last_log_timestamp)) {
-				$overall_stat{$cur_info{$t_pid}{cur_db}}{'last_query_ts'} = $cur_last_log_timestamp;
+			if (!$overall_stat{$ci->{cur_db}}{'last_query_ts'} || ($overall_stat{$ci->{cur_db}}{'last_query_ts'} lt $cur_last_log_timestamp)) {
+				$overall_stat{$ci->{cur_db}}{'last_query_ts'} = $cur_last_log_timestamp;
 			}
-			$overall_stat{$cur_info{$t_pid}{cur_db}}{'peak'}{$cur_last_log_timestamp}{query}++;
+			$overall_stat{$ci->{cur_db}}{'peak'}{$cur_last_log_timestamp}{query}++;
 
 			if ($graph) {
-				$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{count}++;
-				$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{second}{$cur_info{$t_pid}{sec}}++;
+				my $pq = \%{$per_minute_info{$ci->{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$ci->{min}}{query}};
+				$pq->{count}++;
+				$pq->{second}{$ci->{sec}}++;
 				# Store min / max duration
-				if ($cur_info{$t_pid}{duration}) {
-					$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
-					if (!exists $per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{min} || ($per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{min} > $cur_info{$t_pid}{duration})) {
-						$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{min} = $cur_info{$t_pid}{duration};
+				if ($ci->{duration}) {
+					$pq->{duration} += $ci->{duration} if ($ci->{duration});
+					if (!exists $pq->{min} || ($pq->{min} > $ci->{duration})) {
+						$pq->{min} = $ci->{duration};
 					}
-					if (!exists $per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{max} || ($per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{max} < $cur_info{$t_pid}{duration})) {
-						$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{query}{max} = $cur_info{$t_pid}{duration};
+					if (!exists $pq->{max} || ($pq->{max} < $ci->{duration})) {
+						$pq->{max} = $ci->{duration};
 					}
 				}
 			}
 
 			# Counter per database and application name
-			if ($cur_info{$t_pid}{dbname}) {
-				$database_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbname}}{count}++;
-				$database_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbname}}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+			if ($ci->{dbname}) {
+				$database_info{$ci->{cur_db}}{$ci->{dbname}}{count}++;
+				$database_info{$ci->{cur_db}}{$ci->{dbname}}{duration} += $ci->{duration} if ($ci->{duration});
 			} else {
-				$database_info{$cur_info{$t_pid}{cur_db}}{unknown}{count}++;
-				$database_info{$cur_info{$t_pid}{cur_db}}{unknown}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				$database_info{$ci->{cur_db}}{unknown}{count}++;
+				$database_info{$ci->{cur_db}}{unknown}{duration} += $ci->{duration} if ($ci->{duration});
 			}
-			if ($cur_info{$t_pid}{dbappname}) {
-				$application_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbappname}}{count}++;
-				$application_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbappname}}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+			if ($ci->{dbappname}) {
+				$application_info{$ci->{cur_db}}{$ci->{dbappname}}{count}++;
+				$application_info{$ci->{cur_db}}{$ci->{dbappname}}{duration} += $ci->{duration} if ($ci->{duration});
 			} else {
-				$application_info{$cur_info{$t_pid}{cur_db}}{unknown}{count}++;
-				$application_info{$cur_info{$t_pid}{cur_db}}{unknown}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				$application_info{$ci->{cur_db}}{unknown}{count}++;
+				$application_info{$ci->{cur_db}}{unknown}{duration} += $ci->{duration} if ($ci->{duration});
 			}
-			if ($cur_info{$t_pid}{dbuser}) {
-				$user_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbuser}}{count}++;
-				$user_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbuser}}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+			if ($ci->{dbuser}) {
+				$user_info{$ci->{cur_db}}{$ci->{dbuser}}{count}++;
+				$user_info{$ci->{cur_db}}{$ci->{dbuser}}{duration} += $ci->{duration} if ($ci->{duration});
 			} else {
-				$user_info{$cur_info{$t_pid}{cur_db}}{unknown}{count}++;
-				$user_info{$cur_info{$t_pid}{cur_db}}{unknown}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				$user_info{$ci->{cur_db}}{unknown}{count}++;
+				$user_info{$ci->{cur_db}}{unknown}{duration} += $ci->{duration} if ($ci->{duration});
 			}
-			if ($cur_info{$t_pid}{dbclient}) {
-				$host_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbclient}}{count}++;
-				$host_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbclient}}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+			if ($ci->{dbclient}) {
+				$host_info{$ci->{cur_db}}{$ci->{dbclient}}{count}++;
+				$host_info{$ci->{cur_db}}{$ci->{dbclient}}{duration} += $ci->{duration} if ($ci->{duration});
 			} else {
-				$host_info{$cur_info{$t_pid}{cur_db}}{unknown}{count}++;
-				$host_info{$cur_info{$t_pid}{cur_db}}{unknown}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				$host_info{$ci->{cur_db}}{unknown}{count}++;
+				$host_info{$ci->{cur_db}}{unknown}{duration} += $ci->{duration} if ($ci->{duration});
 			}
 
-			if ($cur_info{$t_pid}{query}) {
+			if ($ci->{query}) {
 
 				# add a semi-colon at end of the query
-				$cur_info{$t_pid}{query} .= ';' if ($cur_info{$t_pid}{query} !~ /;\s*$/s);
+				$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
 
 				# normalize query
-				my $normalized = &normalize_query($cur_info{$t_pid}{query});
+				my $normalized = &normalize_query($ci->{query});
 
 				# Remember this entry to detect the same execution reported
 				# by both log_min_duration_statement and auto_explain
-				if ($cur_info{$t_pid}{duration} ne '')
+				if ($ci->{duration} ne '')
 				{
 					$last_query_entry{$t_pid} = {
-						'cur_db'   => $cur_info{$t_pid}{cur_db},
+						'cur_db'   => $ci->{cur_db},
 						'norm'     => $normalized,
-						'query'    => $cur_info{$t_pid}{query},
-						'duration' => $cur_info{$t_pid}{duration},
+						'query'    => $ci->{query},
+						'duration' => $ci->{duration},
 						'date'     => $cur_last_log_timestamp,
 						'ts'       => &get_entry_epoch_ms($t_pid),
 						'is_plan'  => $is_plan
@@ -18721,106 +18886,109 @@ sub store_queries
 				} else {
 					$action = 'others';
 				}
-				$overall_stat{$cur_info{$t_pid}{cur_db}}{$action}++;
+				$overall_stat{$ci->{cur_db}}{$action}++;
 				if ($action eq 'select') {
-					$overall_stat{$cur_info{$t_pid}{cur_db}}{'peak'}{$cur_last_log_timestamp}{select}++;
+					$overall_stat{$ci->{cur_db}}{'peak'}{$cur_last_log_timestamp}{select}++;
 				} elsif ($action ne 'others') {
-					$overall_stat{$cur_info{$t_pid}{cur_db}}{'peak'}{$cur_last_log_timestamp}{write}++;
+					$overall_stat{$ci->{cur_db}}{'peak'}{$cur_last_log_timestamp}{write}++;
 				}
-				$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{$action}{count}++;
-				$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{$action}{second}{$cur_info{$t_pid}{sec}}++;
-				$per_minute_info{$cur_info{$t_pid}{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$cur_info{$t_pid}{min}}{$action}{duration} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
-				if ($cur_info{$t_pid}{dbname}) {
-					$database_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbname}}{$action}++;
-					$database_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbname}}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				my $pa = \%{$per_minute_info{$ci->{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$ci->{min}}{$action}};
+				$pa->{count}++;
+				$pa->{second}{$ci->{sec}}++;
+				$pa->{duration} += $ci->{duration} if ($ci->{duration});
+				if ($ci->{dbname}) {
+					$database_info{$ci->{cur_db}}{$ci->{dbname}}{$action}++;
+					$database_info{$ci->{cur_db}}{$ci->{dbname}}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				} else {
-					$database_info{$cur_info{$t_pid}{cur_db}}{unknown}{$action}++;
-					$database_info{$cur_info{$t_pid}{cur_db}}{unknown}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+					$database_info{$ci->{cur_db}}{unknown}{$action}++;
+					$database_info{$ci->{cur_db}}{unknown}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				}
-				if ($cur_info{$t_pid}{dbappname}) {
-					$application_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbappname}}{$action}++;
-					$application_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbappname}}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				if ($ci->{dbappname}) {
+					$application_info{$ci->{cur_db}}{$ci->{dbappname}}{$action}++;
+					$application_info{$ci->{cur_db}}{$ci->{dbappname}}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				} else {
-					$application_info{$cur_info{$t_pid}{cur_db}}{unknown}{$action}++;
-					$application_info{$cur_info{$t_pid}{cur_db}}{unknown}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+					$application_info{$ci->{cur_db}}{unknown}{$action}++;
+					$application_info{$ci->{cur_db}}{unknown}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				}
-				if ($cur_info{$t_pid}{dbuser}) {
-					$user_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbuser}}{$action}++;
-					$user_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbuser}}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				if ($ci->{dbuser}) {
+					$user_info{$ci->{cur_db}}{$ci->{dbuser}}{$action}++;
+					$user_info{$ci->{cur_db}}{$ci->{dbuser}}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				} else {
-					$user_info{$cur_info{$t_pid}{cur_db}}{unknown}{$action}++;
-					$user_info{$cur_info{$t_pid}{cur_db}}{unknown}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+					$user_info{$ci->{cur_db}}{unknown}{$action}++;
+					$user_info{$ci->{cur_db}}{unknown}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				}
-				if ($cur_info{$t_pid}{dbclient}) {
-					$host_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbclient}}{$action}++;
-					$host_info{$cur_info{$t_pid}{cur_db}}{$cur_info{$t_pid}{dbclient}}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+				if ($ci->{dbclient}) {
+					$host_info{$ci->{cur_db}}{$ci->{dbclient}}{$action}++;
+					$host_info{$ci->{cur_db}}{$ci->{dbclient}}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				} else {
-					$host_info{$cur_info{$t_pid}{cur_db}}{unknown}{$action}++;
-					$host_info{$cur_info{$t_pid}{cur_db}}{unknown}{"$action|duration"} += $cur_info{$t_pid}{duration} if ($cur_info{$t_pid}{duration});
+					$host_info{$ci->{cur_db}}{unknown}{$action}++;
+					$host_info{$ci->{cur_db}}{unknown}{"$action|duration"} += $ci->{duration} if ($ci->{duration});
 				}
 
 				# store normalized query count
-				$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{count}++;
+				my $ni = \%{$normalyzed_info{$ci->{cur_db}}{$normalized}};
+				$ni->{count}++;
 
 				# store normalized query count and duration per time
-				$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{count}++;
-				$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{min}{$cur_info{$t_pid}{min}}++;
+				my $nc = \%{$ni->{chronos}{"$cur_day_str"}{"$cur_hour_str"}};
+				$nc->{count}++;
+				$nc->{min}{$ci->{min}}++;
 
-				if ($cur_info{$t_pid}{duration} || $force_sample)
+				if ($ci->{duration} || $force_sample)
 				{
 					# update top slowest queries statistics
-					&set_top_slowest($cur_info{$t_pid}{cur_db}, 	$cur_info{$t_pid}{query},
-											$cur_info{$t_pid}{duration},
+					&set_top_slowest($ci->{cur_db}, 	$ci->{query},
+											$ci->{duration},
 											$cur_last_log_timestamp,
-											$cur_info{$t_pid}{dbname},
-											$cur_info{$t_pid}{dbuser},
-											$cur_info{$t_pid}{dbclient},
-											$cur_info{$t_pid}{dbappname},
-											$cur_info{$t_pid}{bind},
-											$cur_info{$t_pid}{plan},
-											$cur_info{$t_pid}{queryid}
+											$ci->{dbname},
+											$ci->{dbuser},
+											$ci->{dbclient},
+											$ci->{dbappname},
+											$ci->{bind},
+											$ci->{plan},
+											$ci->{queryid}
 										);
 
 					# store normalized query total duration
-					$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{duration} += $cur_info{$t_pid}{duration};
-					$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{min_duration}{$cur_info{$t_pid}{min}} += $cur_info{$t_pid}{duration};
+					$ni->{duration} += $ci->{duration};
+					$nc->{min_duration}{$ci->{min}} += $ci->{duration};
 
 					# store min / max duration
-					if (!exists $normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{min} || ($normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{min} > $cur_info{$t_pid}{duration})) {
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{min} = $cur_info{$t_pid}{duration};
+					if (!exists $ni->{min} || ($ni->{min} > $ci->{duration})) {
+						$ni->{min} = $ci->{duration};
 					}
-					if (!exists $normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{max} || ($normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{max} < $cur_info{$t_pid}{duration})) {
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{max} = $cur_info{$t_pid}{duration};
+					if (!exists $ni->{max} || ($ni->{max} < $ci->{duration})) {
+						$ni->{max} = $ci->{duration};
 					}
 
 					# stores query/user information
-					if ($cur_info{$t_pid}{dbuser}) {
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{users}{$cur_info{$t_pid}{dbuser}}{duration} += $cur_info{$t_pid}{duration};
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{users}{$cur_info{$t_pid}{dbuser}}{count}++;
+					if ($ci->{dbuser}) {
+						$ni->{users}{$ci->{dbuser}}{duration} += $ci->{duration};
+						$ni->{users}{$ci->{dbuser}}{count}++;
 					}
 
 					# stores query/app information
-					if ($cur_info{$t_pid}{dbappname}) {
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{apps}{$cur_info{$t_pid}{dbappname}}{duration} += $cur_info{$t_pid}{duration};
-						$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{apps}{$cur_info{$t_pid}{dbappname}}{count}++;
+					if ($ci->{dbappname}) {
+						$ni->{apps}{$ci->{dbappname}}{duration} += $ci->{duration};
+						$ni->{apps}{$ci->{dbappname}}{count}++;
 					}
 
 					# store normalized query count and duration per time
-					$normalyzed_info{$cur_info{$t_pid}{cur_db}}{$normalized}{chronos}{"$cur_day_str"}{"$cur_hour_str"}{duration} += $cur_info{$t_pid}{duration};
+					$nc->{duration} += $ci->{duration};
 
 					# store normalized query samples
-					&set_top_sample($cur_info{$t_pid}{cur_db}, 	$normalized,
-											$cur_info{$t_pid}{query},
-											$cur_info{$t_pid}{duration},
+					&set_top_sample($ci->{cur_db}, 	$normalized,
+											$ci->{query},
+											$ci->{duration},
 											$cur_last_log_timestamp,
-											$cur_info{$t_pid}{dbname},
-											$cur_info{$t_pid}{dbuser},
-											$cur_info{$t_pid}{dbclient},
-											$cur_info{$t_pid}{dbappname},
-											$cur_info{$t_pid}{bind},
-											$cur_info{$t_pid}{plan},
-											$cur_info{$t_pid}{queryid},
-											$cur_info{$t_pid}{logfile}
+											$ci->{dbname},
+											$ci->{dbuser},
+											$ci->{dbclient},
+											$ci->{dbappname},
+											$ci->{bind},
+											$ci->{plan},
+											$ci->{queryid},
+											$ci->{logfile}
 										);
 				}
 			}
@@ -18835,8 +19003,8 @@ sub store_queries
 				my $query = $cur_bind_info{$t_pid}{'prepare'}{query} || '';
 				my $timestamp = $cur_bind_info{$t_pid}{'prepare'}{timestamp} || '';
 
-				my $cur_day = "$cur_info{$t_pid}{year}$cur_info{$t_pid}{month}$cur_info{$t_pid}{day}";
-				my $cur_hour = "$cur_info{$t_pid}{hour}";
+				my $cur_day = "$ci->{year}$ci->{month}$ci->{day}";
+				my $cur_hour = "$ci->{hour}";
 				if ($timestamp =~ /^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}/)
 				{
 					$cur_day = $1;
@@ -18847,49 +19015,49 @@ sub store_queries
 				$query .= ';' if ($query !~ /;\s*$/s);
 
 				# store normalized query count
-				$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{count}++;
+				$prepare_info{$ci->{cur_db}}{$query}{count}++;
 
 				# store normalized query count and duration per time
-				$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{count}++;
-				$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min}{$cur_info{$t_pid}{min}}++;
+				$prepare_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{count}++;
+				$prepare_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min}{$ci->{min}}++;
 
 				if ($duration)
 				{
 					# store normalized query total duration
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{duration} += $duration;
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min_duration}{$cur_info{$t_pid}{min}} += $duration;
+					$prepare_info{$ci->{cur_db}}{$query}{duration} += $duration;
+					$prepare_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min_duration}{$ci->{min}} += $duration;
 
 					# store min / max duration
-					if (!exists $prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{min} || ($prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{min} > $duration)) {
-						$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{min} = $duration;
+					if (!exists $prepare_info{$ci->{cur_db}}{$query}{min} || ($prepare_info{$ci->{cur_db}}{$query}{min} > $duration)) {
+						$prepare_info{$ci->{cur_db}}{$query}{min} = $duration;
 					}
-					if (!exists $prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{max} || ($prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{max} < $duration)) {
-						$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{max} = $duration;
+					if (!exists $prepare_info{$ci->{cur_db}}{$query}{max} || ($prepare_info{$ci->{cur_db}}{$query}{max} < $duration)) {
+						$prepare_info{$ci->{cur_db}}{$query}{max} = $duration;
 					}
 
 					# store normalized query count and duration per time
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{duration} += $duration;
+					$prepare_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{duration} += $duration;
 				}
 				# stores query/user information
-				if ($cur_info{$t_pid}{dbuser}) {
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{users}{$cur_info{$t_pid}{dbuser}}{duration} += $cur_info{$t_pid}{duration};
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{users}{$cur_info{$t_pid}{dbuser}}{count}++;
+				if ($ci->{dbuser}) {
+					$prepare_info{$ci->{cur_db}}{$query}{users}{$ci->{dbuser}}{duration} += $ci->{duration};
+					$prepare_info{$ci->{cur_db}}{$query}{users}{$ci->{dbuser}}{count}++;
 				}
 
 				# stores query/app information
-				if ($cur_info{$t_pid}{dbappname}) {
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{apps}{$cur_info{$t_pid}{dbappname}}{duration} += $cur_info{$t_pid}{duration};
-					$prepare_info{$cur_info{$t_pid}{cur_db}}{$query}{apps}{$cur_info{$t_pid}{dbappname}}{count}++;
+				if ($ci->{dbappname}) {
+					$prepare_info{$ci->{cur_db}}{$query}{apps}{$ci->{dbappname}}{duration} += $ci->{duration};
+					$prepare_info{$ci->{cur_db}}{$query}{apps}{$ci->{dbappname}}{count}++;
 				}
 
 				# store prepare query samples
 				&set_top_prepare_bind_sample('prepare', $query, $duration, $timestamp, $cur_bind_info{$t_pid}{'prepare'}{'parameters'},
-									$cur_info{$t_pid}{cur_db},
-									$cur_info{$t_pid}{'dbname'},
-									$cur_info{$t_pid}{'dbuser'},
-									$cur_info{$t_pid}{'dbclient'},
-									$cur_info{$t_pid}{'dbappname'},
-									$cur_info{$t_pid}{'queryid'}
+									$ci->{cur_db},
+									$ci->{'dbname'},
+									$ci->{'dbuser'},
+									$ci->{'dbclient'},
+									$ci->{'dbappname'},
+									$ci->{'queryid'}
 							);
 			}
 
@@ -18899,8 +19067,8 @@ sub store_queries
 				my $query = $cur_bind_info{$t_pid}{'bind'}{query} || '';
 				my $timestamp = $cur_bind_info{$t_pid}{'bind'}{timestamp} || '';
 
-				my $cur_day = "$cur_info{$t_pid}{year}$cur_info{$t_pid}{month}$cur_info{$t_pid}{day}";
-				my $cur_hour = "$cur_info{$t_pid}{hour}";
+				my $cur_day = "$ci->{year}$ci->{month}$ci->{day}";
+				my $cur_hour = "$ci->{hour}";
 				if ($timestamp =~ /^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}:\d{2}/)
 				{
 					$cur_day = $1;
@@ -18911,49 +19079,49 @@ sub store_queries
 				$query .= ';' if ($query !~ /;\s*$/s);
 
 				# store normalized query count
-				$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{count}++;
+				$bind_info{$ci->{cur_db}}{$query}{count}++;
 
 				# store normalized query count and duration per time
-				$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{count}++;
-				$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min}{$cur_info{$t_pid}{min}}++;
+				$bind_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{count}++;
+				$bind_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min}{$ci->{min}}++;
 
 				if ($duration)
 				{
 					# store normalized query total duration
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{duration} += $duration;
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min_duration}{$cur_info{$t_pid}{min}} += $duration;
+					$bind_info{$ci->{cur_db}}{$query}{duration} += $duration;
+					$bind_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{min_duration}{$ci->{min}} += $duration;
 
 					# store min / max duration
-					if (!exists $bind_info{$cur_info{$t_pid}{cur_db}}{$query}{min} || ($bind_info{$cur_info{$t_pid}{cur_db}}{$query}{min} > $duration)) {
-						$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{min} = $duration;
+					if (!exists $bind_info{$ci->{cur_db}}{$query}{min} || ($bind_info{$ci->{cur_db}}{$query}{min} > $duration)) {
+						$bind_info{$ci->{cur_db}}{$query}{min} = $duration;
 					}
-					if (!exists $bind_info{$cur_info{$t_pid}{cur_db}}{$query}{max} || ($bind_info{$cur_info{$t_pid}{cur_db}}{$query}{max} < $duration)) {
-						$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{max} = $duration;
+					if (!exists $bind_info{$ci->{cur_db}}{$query}{max} || ($bind_info{$ci->{cur_db}}{$query}{max} < $duration)) {
+						$bind_info{$ci->{cur_db}}{$query}{max} = $duration;
 					}
 
 					# store normalized query count and duration per time
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{duration} += $duration;
+					$bind_info{$ci->{cur_db}}{$query}{chronos}{"$cur_day"}{"$cur_hour_str"}{duration} += $duration;
 				}
 				# stores query/user information
-				if ($cur_info{$t_pid}{dbuser}) {
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{users}{$cur_info{$t_pid}{dbuser}}{duration} += $cur_info{$t_pid}{duration};
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{users}{$cur_info{$t_pid}{dbuser}}{count}++;
+				if ($ci->{dbuser}) {
+					$bind_info{$ci->{cur_db}}{$query}{users}{$ci->{dbuser}}{duration} += $ci->{duration};
+					$bind_info{$ci->{cur_db}}{$query}{users}{$ci->{dbuser}}{count}++;
 				}
 
 				# stores query/app information
-				if ($cur_info{$t_pid}{dbappname}) {
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{apps}{$cur_info{$t_pid}{dbappname}}{duration} += $cur_info{$t_pid}{duration};
-					$bind_info{$cur_info{$t_pid}{cur_db}}{$query}{apps}{$cur_info{$t_pid}{dbappname}}{count}++;
+				if ($ci->{dbappname}) {
+					$bind_info{$ci->{cur_db}}{$query}{apps}{$ci->{dbappname}}{duration} += $ci->{duration};
+					$bind_info{$ci->{cur_db}}{$query}{apps}{$ci->{dbappname}}{count}++;
 				}
 
 				# store bind query samples
 				&set_top_prepare_bind_sample('bind', $query, $duration, $timestamp, $cur_bind_info{$t_pid}{'bind'}{'parameters'},
-									$cur_info{$t_pid}{cur_db},
-									$cur_info{$t_pid}{'dbname'},
-									$cur_info{$t_pid}{'dbuser'},
-									$cur_info{$t_pid}{'dbclient'},
-									$cur_info{$t_pid}{'dbappname'},
-									$cur_info{$t_pid}{'queryid'}
+									$ci->{cur_db},
+									$ci->{'dbname'},
+									$ci->{'dbuser'},
+									$ci->{'dbclient'},
+									$ci->{'dbappname'},
+									$ci->{'queryid'}
 							);
 			}
 			delete $cur_bind_info{$t_pid};
