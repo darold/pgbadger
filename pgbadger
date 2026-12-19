@@ -16626,6 +16626,29 @@ sub load_stats
 
 	%_top_tempfile_info = ();
 
+	### cancelled_info ###
+	foreach my $curdb (keys %_cancelled_info)
+	{
+		$cancelled_info{$curdb}{count} += $_cancelled_info{$curdb}{count}
+			if defined $_cancelled_info{$curdb}{count};
+	}
+
+	%_cancelled_info = ();
+
+	### top_cancelled ###
+	foreach my $curdb (keys %_top_cancelled_info)
+	{
+		my @tmp_top_cancelled_info = sort {$b->[0] <=> $a->[0]} (@{$top_cancelled_info{$curdb}}, @{$_top_cancelled_info{$curdb}});
+		@{$top_cancelled_info{$curdb}} = ();
+		for (my $i = 0; $i <= $#tmp_top_cancelled_info; $i++)
+		{
+			push(@{$top_cancelled_info{$curdb}}, $tmp_top_cancelled_info[$i]);
+			last if ($i == $end_top);
+		}
+	}
+
+	%_top_cancelled_info = ();
+
 	### checkpoint_info ###
 	foreach my $c (keys %{ $_checkpoint_info{starting} }) {
 		$checkpoint_info{starting}{$c} += $_checkpoint_info{starting}{$c};
@@ -16961,6 +16984,8 @@ sub dump_as_binary
 		'autoanalyze_info' => \%autoanalyze_info,
 		'top_tempfile_info' => \%top_tempfile_info,
 		'top_locked_info' => \%top_locked_info,
+		'cancelled_info' => \%cancelled_info,
+		'top_cancelled_info' => \%top_cancelled_info,
 		'prepare_info' => \%prepare_info,
 		'bind_info' => \%bind_info,
 	}, $lfh) || localdie ("Couldn't save binary data to \"$current_out_file\"!\n");
