@@ -18640,6 +18640,28 @@ sub flush_pending_query
 	delete $cur_info{$pid};
 }
 
+# Replace the $N placeholders of a query by the values of the parameters
+# logged in a DETAIL line ($1 = 'a', $2 = 'b') or given to an EXECUTE
+# statement ('a', 'b'). A placeholder without value is left as is: without
+# parameters all $N of the query, string constants included, were removed.
+sub replace_bind_parameters
+{
+	my ($query, $params) = @_;
+
+	return $query if (!defined $query || !defined $params || $params eq '' || $query !~ /\$\d/);
+
+	my @t_res = ();
+	if ($params =~ /[,\s]*\$(\d+)\s=\s/) {
+		@t_res = $params =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
+	} else {
+		# parameters from EXECUTE statements
+		@t_res = split(/[\s]*,[\s]*/, $params);
+	}
+	$query =~ s/\$(\d+)/($1 > 0 && defined $t_res[$1-1]) ? $t_res[$1-1] : "\$$1"/ges;
+
+	return $query;
+}
+
 sub store_queries
 {
 	my ($t_pid, $end, $line)  = @_;
@@ -18671,17 +18693,7 @@ sub store_queries
 	if ($dump_all_queries && $ci->{loglevel} eq 'LOG')
 	{
 		# Replace bind parameters values in the query if any
-		if (exists $ci->{parameters} && ($ci->{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
-		{
-			my @t_res = $ci->{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
-			$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
-		}
-		else
-		{
-			# parameters from EXECUTE statements
-			my @t_res = split(/[\s]*,[\s]*/, $ci->{parameters});
-			$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
-		}
+		$ci->{query} = &replace_bind_parameters($ci->{query}, $ci->{parameters});
 		return if ($ci->{query} =~ /^[Pp]arameters:/);
 		print $fh "# Query #", $query_numbering++, "\n" if ($query_numbering);
 		$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
@@ -18717,17 +18729,7 @@ sub store_queries
 	}
 
 	# Replace bind parameters values in the query if any
-	if (exists $ci->{parameters} && ($ci->{parameters} =~ /[,\s]*\$(\d+)\s=\s/))
-	{
-		my @t_res = $ci->{parameters} =~ /\$\d+\s=\s(.*?)(?:, |$)/g;
-		$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
-	}
-	else
-	{
-		# parameters from EXECUTE statements
-		my @t_res = split(/[\s]*,[\s]*/, $ci->{parameters});
-		$ci->{query} =~ s/\$(\d+)/$t_res[$1-1]/gs;
-	}
+	$ci->{query} = &replace_bind_parameters($ci->{query}, $ci->{parameters});
 
 	# Associate the full query to the temporary files waiting for it
 	if ($ci->{query} ne '' && exists $cur_temp_info{$t_pid}
