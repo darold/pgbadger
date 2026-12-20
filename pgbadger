@@ -7204,7 +7204,7 @@ Report not supported by text format
 		@top_locked_queries = ();
 
 		# Queries that waited the most
-		@{$top_locked_info{$curdb}} = sort {$b->[1] <=> $a->[1]} @{$top_locked_info{$curdb}};
+		@{$top_locked_info{$curdb}} = sort {$b->[0] <=> $a->[0]} @{$top_locked_info{$curdb}};
 		print $fh "\n- Queries that waited the mosts ---------------------------------------------\n\n";
 		print $fh "Rank   Wait time (s)    Query\n";
 		for (my $i = 0 ; $i <= $#{$top_locked_info{$curdb}} ; $i++) {
@@ -7271,7 +7271,7 @@ Report not supported by text format
 		@top_temporary = ();
 
 		# Top queries generating the largest temporary files
-		@{$top_tempfile_info{$curdb}} = sort {$b->[1] <=> $a->[1]} @{$top_tempfile_info{$curdb}};
+		@{$top_tempfile_info{$curdb}} = sort {$b->[0] <=> $a->[0]} @{$top_tempfile_info{$curdb}};
 
 		print $fh "\n- Queries generating the largest temporary files ----------------------------\n\n";
 		print $fh "Rank   Size    Query\n";
@@ -7334,7 +7334,7 @@ Report not supported by text format
 		@top_cancelled = ();
 
 		# Top queries generating the largest cancelled files
-		@{$top_cancelled_info{$curdb}} = sort {$b->[1] <=> $a->[1]} @{$top_cancelled_info{$curdb}};
+		@{$top_cancelled_info{$curdb}} = sort {$b->[0] <=> $a->[0]} @{$top_cancelled_info{$curdb}};
 
 		print $fh "\n- Queries generating the most cancellation ----------------------------\n\n";
 		print $fh "Rank   Times cancelled    Query\n";
@@ -12953,7 +12953,7 @@ sub print_lock_queries_report
 	@top_locked_queries = ();
 
 	# Queries that waited the most
-	@{$top_locked_info{$curdb}} = sort {$b->[1] <=> $a->[1]} @{$top_locked_info{$curdb}};
+	@{$top_locked_info{$curdb}} = sort {$b->[0] <=> $a->[0]} @{$top_locked_info{$curdb}};
 	print $fh qq{
 		<div class="analysis-item row" id="queries-that-waited-most">
 			<h2 class="col-md-12"><i class="glyphicon icon-ban-circle"></i> Queries that waited the most</h2>
