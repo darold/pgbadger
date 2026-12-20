@@ -102,7 +102,10 @@ my @tests = (
 	[1, "SELECT \"x\"0x1f, \"y\"\$1, z0x2", "select \"x\"?x1f, \"y\"?, z0x2"],
 	[1, "SELECT \"\"", "select \"\""],
 	[1, "\"", "\""],
-	[1, "SELECT \"a\" \"b\" \"c\" FROM t WHERE \"d\"=1 AND \"e\"='f'", "select \"a\" \"b\" \"c\" from t where \"d\"=? and \"e\"=?"],
+	[1, "SELECT \"a\" \"b\" \"c\" FROM t WHERE \"d\"=1 AND \"e\"='f'", "select \"a\" \"b\" \"c\" from t where \"d\"=? and \"e\"=?"],	# Placeholder like strings in the query: placeholders are looked up as
+	# hash keys, like in pgBadger v13.4
+	[0, "SELECT \"a\"\"b\", %sqlident01% FROM t WHERE x = 1", "select \"a\"\"b\", \"\" from t where x = ?"],
+	[1, "SELECT \"a\"\"b\", %sqlident01% FROM t WHERE x = 1", "select \"a\"\"b\", \"\" from t where x = ?"],
 );
 
 foreach my $t (@tests)
@@ -111,6 +114,16 @@ foreach my $t (@tests)
 	my $label = $t->[1];
 	$label =~ s/[\r\n\t\f\x{0b}]/ /g;
 	is(normalize_query($t->[1]), $t->[2], "keep_comments=$t->[0]: $label");
+}
+
+# A double quoted name containing its own placeholder made the restoration
+# of the names loop forever.
+{
+	local $SIG{ALRM} = sub { die "timeout\n" };
+	alarm(10);
+	my $r = eval { normalize_query('SELECT "%%objname0%%" FROM t') };
+	alarm(0);
+	ok(defined $r, 'no infinite loop with a name containing its placeholder');
 }
 
 done_testing();

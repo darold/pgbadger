@@ -6198,14 +6198,20 @@ sub normalize_query
 	# doublequote.
 	if (index($orig_query, '""') >= 0 || $orig_query =~ /\%\%objname/i)
 	{
-		my @objnames = ();
+		my %objnames = ();
 		my $i = 0;
 		while ($orig_query =~ s/("[^"]+")/%%OBJNAME$i%%/) {
-			push(@objnames, $1);
+			$objnames{$i} = $1;
 			$i++;
 		}
 		$orig_query = lc($orig_query);
-		while ($orig_query =~ s/\%\%objname(\d+)\%\%/$objnames[$1]/gs) {};
+		# A restored name can contain the placeholder of another name when
+		# the query has consecutive double quotes, so the restoration is
+		# repeated. Without loop between the names, there can not be more
+		# passes than names, otherwise a name contains its own placeholder
+		# (%%objname string in the query) and the loop would never end.
+		my $pass = $i + 1;
+		while ($pass-- > 0 && $orig_query =~ s/\%\%objname(\d+)\%\%/$objnames{$1}/gs) {};
 	}
 	elsif (index($orig_query, '"') < 0)
 	{
@@ -6321,10 +6327,10 @@ sub normalize_query
 	else
 	{
 		# remove temporary identifier between double quote
-		my @identifiers = ();
+		my %identifiers = ();
 		my $i = 0;
 		while ($orig_query =~ s/"([^"]+)"/\%sqlident$i\%/) {
-			push(@identifiers, $1);
+			$identifiers{$i} = $1;
 			$i++;
 		}
 
@@ -6338,7 +6344,7 @@ sub normalize_query
 		$orig_query =~ s/\$\d+/\?/gs;
 
 		# restore identifiers
-		$orig_query =~ s/\%sqlident(\d+)\%/"$identifiers[$1]"/gs;
+		$orig_query =~ s/\%sqlident(\d+)\%/"$identifiers{$1}"/gs;
 	}
 
 	# Remove IN values
