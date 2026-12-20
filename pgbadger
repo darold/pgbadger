@@ -16089,17 +16089,15 @@ sub load_stats
 				if exists $_overall_stat{$curdb}{$a};
 		}
 
+		# There is an entry per second of the log: only merge the counters
+		# that exist, setting the others to 0 increases the memory used
+		# and the size of the binary files a lot.
 		foreach my $k (keys %{$_overall_stat{$curdb}{peak}})
 		{
-			$overall_stat{$curdb}{peak}{$k}{query} += $_overall_stat{$curdb}{peak}{$k}{query};
-			$overall_stat{$curdb}{peak}{$k}{select} += $_overall_stat{$curdb}{peak}{$k}{select};
-			$overall_stat{$curdb}{peak}{$k}{write} += $_overall_stat{$curdb}{peak}{$k}{write};
-			$overall_stat{$curdb}{peak}{$k}{connection} += $_overall_stat{$curdb}{peak}{$k}{connection};
-			$overall_stat{$curdb}{peak}{$k}{session} += $_overall_stat{$curdb}{peak}{$k}{session};
-			$overall_stat{$curdb}{peak}{$k}{tempfile_size} += $_overall_stat{$curdb}{peak}{$k}{tempfile_size};
-			$overall_stat{$curdb}{peak}{$k}{tempfile_count} += $_overall_stat{$curdb}{peak}{$k}{tempfile_count};
-			$overall_stat{$curdb}{peak}{$k}{cancelled_size} += $_overall_stat{$curdb}{peak}{$k}{cancelled_size};
-			$overall_stat{$curdb}{peak}{$k}{cancelled_count} += $_overall_stat{$curdb}{peak}{$k}{cancelled_count};
+			my $p = $_overall_stat{$curdb}{peak}{$k};
+			foreach my $c (keys %{$p}) {
+				$overall_stat{$curdb}{peak}{$k}{$c} += $p->{$c};
+			}
 		}
 
 		foreach my $k (keys %{$_overall_stat{$curdb}{histogram}{query_time}}) {
