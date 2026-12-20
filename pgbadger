@@ -15918,6 +15918,11 @@ sub load_stats
 	foreach my $curdb (keys %_overall_stat)
 	{
 		next if (grep(/^$curdb$/, 'queries_number', 'errors_number', 'queries_number', 'errors_number', 'nlines'));
+		# Binary files from previous versions have global prepare, bind and
+		# execute counters, or empty entries created from these counters,
+		# they are not databases. A database entry has a first log timestamp.
+		next if (ref($_overall_stat{$curdb}) ne 'HASH');
+		next if (grep(/^$curdb$/, 'prepare', 'bind', 'execute') && !$_overall_stat{$curdb}{'first_log_ts'});
 		if ($_overall_stat{$curdb}{'first_log_ts'})
 		{
 			$overall_stat{$curdb}{'first_log_ts'} = $_overall_stat{$curdb}{'first_log_ts'}
@@ -18139,7 +18144,7 @@ sub parse_query
 		$overall_stat{$curdb}{histogram}{query_time}{$k}++;
 		$overall_stat{$curdb}{histogram}{query_total}++;
 		if (($t_action eq 'statement') && $prefix_vars{'t_query'} =~ /^(PREPARE|EXECUTE)/i) {
-			$overall_stat{lc($1)}++;
+			$overall_stat{$curdb}{lc($1)}++;
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{lc($1)}++;
 
 			if ($prefix_vars{'t_query'} =~ /^PREPARE$/i) {
@@ -18166,7 +18171,7 @@ sub parse_query
 		# Should we have to include only some queries
 		return 1 if ($#include_query >= 0 && !&is_included_query($prefix_vars{'t_query'}));
 
-		$overall_stat{$t_action}++;
+		$overall_stat{$curdb}{$t_action}++;
 		$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{$t_action}++;
 		if ($t_action !~ /query|statement|execute/)
 		{
@@ -18203,7 +18208,7 @@ sub parse_query
 	{
 		$t_action = $1;
 		if (($t_action eq 'statement') && $prefix_vars{'t_query'} =~ /^(PREPARE|EXECUTE)\b/i) {
-			$overall_stat{lc($1)}++;
+			$overall_stat{$curdb}{lc($1)}++;
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{lc($1)}++;
 		}
 	}
@@ -18220,7 +18225,7 @@ sub parse_query
 		# Should we have to include only some queries
 		return 1 if ($#include_query >= 0 && !&is_included_query($prefix_vars{'t_query'}));
 
-		$overall_stat{$t_action}++;
+		$overall_stat{$curdb}{$t_action}++;
 		$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{$t_action}++;
 		# Skipping parse and bind logs but after storing their duration time
 		return if ($t_action !~ /query|statement|execute/);
@@ -18239,12 +18244,12 @@ sub parse_query
 	{
 		$t_action = 'statement';
 		if (($t_action eq 'statement') && $prefix_vars{'t_query'} =~ /^(PREPARE|EXECUTE)\b/i) {
-			$overall_stat{lc($1)}++;
+			$overall_stat{$curdb}{lc($1)}++;
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{lc($1)}++;
 		}
 		$overall_stat{$curdb}{histogram}{query_total}++;
 		if (($t_action eq 'statement') && $prefix_vars{'t_query'} =~ /^(PREPARE|EXECUTE)/i) {
-			$overall_stat{lc($1)}++;
+			$overall_stat{$curdb}{lc($1)}++;
 			$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{$prefix_vars{'t_min'}}{lc($1)}++;
 
 			if ($prefix_vars{'t_query'} =~ /^PREPARE$/i) {
