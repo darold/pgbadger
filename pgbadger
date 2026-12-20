@@ -399,6 +399,16 @@ my $q_prefix    = '';
 my @prefix_q_params = ();
 my %last_execute_stmt = ();
 my %last_query_entry = ();
+
+# Cache of the normalized form of the queries with bind parameters, see
+# normalize_bind_template(). Two generations of at most $BIND_TEMPLATE_CACHE_SIZE
+# bytes of text each: when the current one is full it replaces the previous
+# one, the entries used in the previous generation are moved to the current.
+my $bind_template_cache = {};
+my $bind_template_cache_old = {};
+my $bind_template_cache_size = 0;
+my $BIND_TEMPLATE_CACHE_SIZE = 16_000_000;
+
 my $disable_process_title = 0;
 my $dump_all_queries = 0;
 my $dump_raw_csv = 0;
@@ -6380,6 +6390,113 @@ sub normalize_query
 	}
 
 	return $orig_query;
+}
+
+####
+# Look whether a query with bind parameters ($1, $2, ...) has the same
+# normalized form than the query where the placeholders are replaced by
+# their values, when the values are string constants or NULL, see
+# replace_bind_parameters(). The placeholders are replaced by ? and the
+# string constants by ? too, the normalized forms are the same when:
+#   - the placeholders are not part of a string constant, of a quoted
+#     identifier or of a comment, and the query has no backslash, no empty
+#     quoted identifier and no text that normalize_query() uses as a
+#     placeholder itself;
+#   - the characters around the placeholders can not be merged with the
+#     replaced value by the normalization: two consecutive ? are merged in
+#     one, a number following a ? is replaced by a ?, etc;
+#   - a NULL value is only replaced by ? after an equal sign followed by
+#     a space: '= NULL' is normalized as '= ?'.
+# Returns undef when the query is not in this case, otherwise a reference
+# to the hash of the placeholder numbers that can have a NULL value.
+####
+sub bind_template_info
+{
+	my $t = shift;
+
+	return if (index($t, '\\') >= 0 || index($t, '""') >= 0 || $t =~ /\%\%objname|\%sqlident/i);
+
+	# Placeholders outside of string constants, identifiers and comments,
+	# these are removed in the same order than in normalize_query()
+	my $n = () = $t =~ /\$\d/g;
+	my $s = $t;
+	$s =~ s/\/\*(.*?)\*\// /gs if (!$keep_comments);
+	$s =~ s/'[^']*'/ /gs;
+	return if (index($s, "'") >= 0);
+	$s =~ s/\s*--[^\n]+[\n]/\n/gs if (!$keep_comments);
+	$s =~ s/"[^"]*"/ /gs;
+	return if (index($s, '"') >= 0 || (() = $s =~ /\$\d/g) != $n);
+
+	# Characters allowed before and after a placeholder once the comments
+	# have been removed like in normalize_query(). The removal must not
+	# change the placeholders, like in $1/**/0.
+	$s = $t;
+	$s =~ s/\/\*(.*?)\*\///gs if (!$keep_comments);
+	return if (join(',', $s =~ /\$\d+/g) ne join(',', $t =~ /\$\d+/g));
+	return if ($s =~ /[^\s(,=<>!:\[+*\/|&^~\-]\$\d/ || $s =~ /\$\d+[^\s),=<>!:\];+*\/|&^~\d]/);
+
+	# Placeholders that can be NULL, not when a comment starting with --
+	# could be removed with the equal sign
+	my %eq = ();
+	return \%eq if (index($s, '--') >= 0);
+	my %noteq = ();
+	while ($s =~ /(=\s+)?\$(\d+)/g)
+	{
+		if ($1) {
+			$eq{$2+0} = 1;
+		} else {
+			$noteq{$2+0} = 1;
+		}
+	}
+	delete @eq{keys %noteq};
+
+	return \%eq;
+}
+
+####
+# Return the normalized form of a query with bind parameters from the query
+# with the $N placeholders, $template, instead of the query where the
+# placeholders have been replaced by their values: the result is the same,
+# see bind_template_info(), and the normalized form of the template is
+# computed only once. $nulls is a reference to the hash of the placeholder
+# numbers having a NULL value. Returns undef when this is not possible.
+####
+sub normalize_bind_template
+{
+	my ($template, $nulls) = @_;
+
+	# The cache entry of a template is 1 when the template has been seen
+	# once: it is only analyzed when it is used again. Then the entry is 0
+	# when the template can not be used, or the normalized form of the
+	# template and the placeholders that can be NULL.
+	my $cached = $bind_template_cache->{$template};
+	if (!ref($cached) && (!defined $cached || $cached == 1))
+	{
+		my $in_current = (defined $cached);
+		$cached = delete $bind_template_cache_old->{$template} if (!$in_current);
+		if (!defined $cached) {
+			$cached = 1;
+		} elsif (!ref($cached) && $cached == 1) {
+			my $info = &bind_template_info($template);
+			$cached = ($info) ? [ &normalize_query("$template;"), $info ] : 0;
+		}
+		if ($bind_template_cache_size > $BIND_TEMPLATE_CACHE_SIZE)
+		{
+			$bind_template_cache_old = $bind_template_cache;
+			$bind_template_cache = {};
+			$bind_template_cache_size = 0;
+			$in_current = 0;
+		}
+		$bind_template_cache_size += length($template) if (!$in_current);
+		$bind_template_cache_size += length($cached->[0]) if (ref($cached));
+		$bind_template_cache->{$template} = $cached;
+	}
+	return if (!ref($cached) || !defined $cached->[0]);
+	foreach my $n (keys %{$nulls}) {
+		return if (!$cached->[1]{$n});
+	}
+
+	return $cached->[0];
 }
 
 sub anonymized_string
@@ -18646,6 +18763,9 @@ sub flush_pending_query
 # logged in a DETAIL line ($1 = 'a', $2 = 'b') or given to an EXECUTE
 # statement ('a', 'b'). A placeholder without value is left as is: without
 # parameters all $N of the query, string constants included, were removed.
+# In list context also returns, when all the values used are string constants
+# or NULL, a reference to the hash of the placeholder numbers having a NULL
+# value (see normalize_bind_template()), undef otherwise.
 sub replace_bind_parameters
 {
 	my ($query, $params) = @_;
@@ -18659,9 +18779,27 @@ sub replace_bind_parameters
 		# parameters from EXECUTE statements
 		@t_res = split(/[\s]*,[\s]*/, $params);
 	}
+
+	my $nulls = undef;
+	if (wantarray)
+	{
+		$nulls = {};
+		foreach my $n ($query =~ /\$(\d+)/g)
+		{
+			next if ($n == 0 || !defined $t_res[$n-1]);
+			my $v = $t_res[$n-1];
+			if ($v eq 'NULL') {
+				$nulls->{$n+0} = 1;
+			} elsif ($v !~ /^'(?:[^'\\"]|'')*'$/s || $v =~ /\/\*|\*\/|\%\%objname|\%sqlident/i) {
+				$nulls = undef;
+				last;
+			}
+		}
+	}
+
 	$query =~ s/\$(\d+)/($1 > 0 && defined $t_res[$1-1]) ? $t_res[$1-1] : "\$$1"/ges;
 
-	return $query;
+	return (wantarray) ? ($query, $nulls) : $query;
 }
 
 sub store_queries
@@ -18730,8 +18868,13 @@ sub store_queries
 		return 1;
 	}
 
-	# Replace bind parameters values in the query if any
-	$ci->{query} = &replace_bind_parameters($ci->{query}, $ci->{parameters});
+	# Replace bind parameters values in the query if any. Keep the query
+	# with the placeholders, it can be normalized in place of the query
+	# with the values, see normalize_bind_template().
+	my $bind_template = $ci->{query};
+	my $bind_nulls = undef;
+	($ci->{query}, $bind_nulls) = &replace_bind_parameters($ci->{query}, $ci->{parameters});
+	my $bound_query = (defined $bind_nulls) ? $ci->{query} : undef;
 
 	# Associate the full query to the temporary files waiting for it
 	if ($ci->{query} ne '' && exists $cur_temp_info{$t_pid}
@@ -18957,8 +19100,14 @@ sub store_queries
 				# add a semi-colon at end of the query
 				$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
 
-				# normalize query
-				my $normalized = &normalize_query($ci->{query});
+				# normalize query, from the query with the bind parameters
+				# placeholders when the query has not been changed since
+				# the values have been set
+				my $normalized = undef;
+				if (defined $bound_query && $ci->{query} eq "$bound_query;") {
+					$normalized = &normalize_bind_template($bind_template, $bind_nulls);
+				}
+				$normalized = &normalize_query($ci->{query}) if (!defined $normalized);
 
 				# Remember this entry to detect the same execution reported
 				# by both log_min_duration_statement and auto_explain
