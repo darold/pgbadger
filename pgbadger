@@ -7785,20 +7785,23 @@ sub revert_log_level_by_reference
 {
 	my $str = shift;
 
-	$$str =~ s/ERROR:  (parameter "[^"]+" changed to)/LOG:  $1/;
-	$$str =~ s/ERROR:  (parameter "[^"]+" removed)/LOG: $1/;
-	$$str =~ s/ERROR:  (database system was)/LOG:  $1/;
-	$$str =~ s/ERROR:  (recovery has paused)/LOG:  $1/;
-	$$str =~ s/ERROR:  (sending cancel to blocking autovacuum)/LOG:  $1/;
-	$$str =~ s/ERROR:  (skipping analyze of)/LOG:  $1/;
-	$$str =~ s/ERROR:  (using stale statistics)/LOG:  $1/;
-	$$str =~ s/ERROR:  (received replication command:)/LOG:  $1/;
-	$$str =~ s/ERROR:  (.*still waiting for)/LOG:  $1/;
-	$$str =~ s/ERROR:  (server process.*was terminated by signal)/LOG:  $1/;
-	$$str =~ s/ERROR:  (could not (?:receive|send) data (?:from|to) client)/LOG:  $1/;
-	$$str =~ s/ERROR:  (logical decoding found consistent point at)/LOG:  $1/;
-	$$str =~ s/ERROR:  (starting logical decoding for slot)/LOG:  $1/;
-	$$str =~ s/ERROR:  (terminating .* timeout)/LOG:  $1/;
+	# The JSON output is on a single line: the patterns must not match
+	# outside of a JSON string ([^"]* instead of .*), and the double quotes
+	# of the messages are escaped. All the messages must be changed.
+	$$str =~ s/ERROR:  (parameter \\?"[^"]+\\?" changed to)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (parameter \\?"[^"]+\\?" removed)/LOG: $1/g;
+	$$str =~ s/ERROR:  (database system was)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (recovery has paused)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (sending cancel to blocking autovacuum)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (skipping analyze of)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (using stale statistics)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (received replication command:)/LOG:  $1/g;
+	$$str =~ s/ERROR:  ([^"]*still waiting for)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (server process[^"]*was terminated by signal)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (could not (?:receive|send) data (?:from|to) client)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (logical decoding found consistent point at)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (starting logical decoding for slot)/LOG:  $1/g;
+	$$str =~ s/ERROR:  (terminating [^"]* timeout)/LOG:  $1/g;
 
 }
 
