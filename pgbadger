@@ -6238,8 +6238,8 @@ sub normalize_query
 	{
 		$orig_query =~ s/\\'//gs;
 		$orig_query =~ s/'[^']*'/\?/gs;
-		$orig_query =~ s/\?(\?)+/\?/gs;
 	}
+	$orig_query =~ s/\?(\?)+/\?/gs;
 
 	# Remove comments starting with --
 	if (!$keep_comments && index($orig_query, '--') >= 0) {
