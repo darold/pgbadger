@@ -108,6 +108,9 @@ my @tests = (
 	[1, "SELECT \"a\"\"b\", %sqlident01% FROM t WHERE x = 1", "select \"a\"\"b\", \"\" from t where x = ?"],
 );
 
+my @warnings = ();
+local $SIG{__WARN__} = sub { push(@warnings, @_) };
+
 foreach my $t (@tests)
 {
 	$keep_comments = $t->[0];
@@ -125,5 +128,7 @@ foreach my $t (@tests)
 	alarm(0);
 	ok(defined $r, 'no infinite loop with a name containing its placeholder');
 }
+
+is(scalar @warnings, 0, 'no warning') or diag(@warnings);
 
 done_testing();

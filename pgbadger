@@ -6211,7 +6211,7 @@ sub normalize_query
 		# passes than names, otherwise a name contains its own placeholder
 		# (%%objname string in the query) and the loop would never end.
 		my $pass = $i + 1;
-		while ($pass-- > 0 && $orig_query =~ s/\%\%objname(\d+)\%\%/$objnames{$1}/gs) {};
+		while ($pass-- > 0 && $orig_query =~ s{\%\%objname(\d+)\%\%}{$objnames{$1} // ''}egs) {};
 	}
 	elsif (index($orig_query, '"') < 0)
 	{
@@ -6344,7 +6344,7 @@ sub normalize_query
 		$orig_query =~ s/\$\d+/\?/gs;
 
 		# restore identifiers
-		$orig_query =~ s/\%sqlident(\d+)\%/"$identifiers{$1}"/gs;
+		$orig_query =~ s{\%sqlident(\d+)\%}{'"' . ($identifiers{$1} // '') . '"'}egs;
 	}
 
 	# Remove IN values
