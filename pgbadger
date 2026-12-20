@@ -17441,6 +17441,28 @@ sub is_included_query
 	return 0;
 }
 
+# Return true when the current DETAIL or STATEMENT line belongs to the previous
+# LOG message of the same process: the parameters of a query or the statement
+# that has generated a temporary file or waited for a lock.
+sub is_log_message_detail
+{
+	my $t_pid = shift;
+
+	if ($prefix_vars{'t_loglevel'} eq 'DETAIL')
+	{
+		return 1 if ($prefix_vars{'t_query'} =~ /[Pp]arameters: /
+			&& exists $cur_info{$t_pid} && exists $cur_info{$t_pid}{loglevel}
+			&& $cur_info{$t_pid}{loglevel} eq 'LOG');
+	}
+	elsif ($prefix_vars{'t_loglevel'} eq 'STATEMENT')
+	{
+		return 1 if (exists $cur_temp_info{$t_pid} && exists $cur_temp_info{$t_pid}{size});
+		return 1 if (exists $cur_lock_info{$t_pid} && exists $cur_lock_info{$t_pid}{wait});
+	}
+
+	return 0;
+}
+
 sub parse_query
 {
 	my $fmt = shift;
@@ -17545,8 +17567,12 @@ sub parse_query
 		return;
 	}
 
-	# Do not parse lines that are an error-like message when error reports are not wanted
-	if ($disable_error && ($prefix_vars{'t_loglevel'} =~ $full_error_regex)) {
+	# Do not parse lines that are an error-like message when error reports are
+	# not wanted, except the lines that belong to a LOG message: parameters of
+	# a query and statement of a temporary file or of a lock.
+	if ($disable_error && ($prefix_vars{'t_loglevel'} =~ $full_error_regex)
+		&& !&is_log_message_detail($t_pid))
+	{
 		return;
 	}
 
