@@ -249,6 +249,26 @@ sub spawn
 	exit &$coderef();
 }
 
+####
+# Reap the child processes that have terminated, without waiting. When none
+# has terminated, sleep 50ms before returning so that the callers can loop
+# on this function: with a sleep of one second between two waitpid() a
+# second could be lost each time the parent waited for a child process.
+# Returns the number of child processes reaped.
+####
+sub reap_children
+{
+	my $nreaped = 0;
+	while ((my $kid = waitpid(-1, WNOHANG)) > 0)
+	{
+		delete $RUNNING_PIDS{$kid};
+		$nreaped++;
+	}
+	select(undef, undef, undef, 0.05) if (!$nreaped);
+
+	return $nreaped;
+}
+
 # Command line options
 my $journalctl_cmd          = '';
 my $zcat_cmd                = 'gunzip -c';
@@ -1803,13 +1823,7 @@ foreach my $logfile ( @given_log_files )
 	# Wait until a child dies if max parallel processes is reach
 	while ($child_count >= $parallel_process)
 	{
-		my $kid = waitpid(-1, WNOHANG);
-		if ($kid > 0)
-		{
-			$child_count--;
-			delete $RUNNING_PIDS{$kid};
-		}
-		sleep(1);
+		$child_count -= &reap_children();
 	}
 
 	# Get log format of the current file
@@ -1851,13 +1865,7 @@ foreach my $logfile ( @given_log_files )
 		{
 			while ($child_count >= $parallel_process)
 			{
-				my $kid = waitpid(-1, WNOHANG);
-				if ($kid > 0)
-				{
-					$child_count--;
-					delete $RUNNING_PIDS{$kid};
-				}
-				sleep(1);
+				$child_count -= &reap_children();
 			}
 			localdie("FATAL: Abort signal received when processing to next chunk\n") if ($interrupt == 2);
 			last if ($interrupt);
@@ -1896,11 +1904,7 @@ foreach my $logfile ( @given_log_files )
 # On Windows OS $progress is disabled so we don't go here
 while (scalar keys %RUNNING_PIDS > $progress)
 {
-	my $kid = waitpid(-1, WNOHANG);
-	if ($kid > 0) {
-		delete $RUNNING_PIDS{$kid};
-	}
-	sleep(1);
+	&reap_children();
 }
 
 # Terminate the process logger
@@ -2107,24 +2111,20 @@ if ( !$incremental && ($#given_log_files >= 0) )
 	}
 
 	my $chld_running = 0;
+	# Do not fork a process to build a single report
+	my $nreports = scalar grep { $_ } keys %DBLIST;
 	foreach my $db (sort keys %DBLIST)
 	{
 		next if (!$db);
 
-		if ($nofork || $parallel_process <= 1) {
+		if ($nofork || $parallel_process <= 1 || $nreports <= 1) {
 			&gen_database_report($db);
 		}
 		else
 		{
 			while ($chld_running >= $parallel_process)
 			{
-				my $kid = waitpid(-1, WNOHANG);
-				if ($kid > 0)
-				{
-					$chld_running--;
-					delete $RUNNING_PIDS{$kid};
-				}
-				sleep(1);
+				$chld_running -= &reap_children();
 			}
 			spawn sub
 			{
@@ -2139,11 +2139,7 @@ if ( !$incremental && ($#given_log_files >= 0) )
 	{
 		while (scalar keys %RUNNING_PIDS > $progress)
 		{
-			my $kid = waitpid(-1, WNOHANG);
-			if ($kid > 0) {
-				delete $RUNNING_PIDS{$kid};
-			}
-			sleep(1);
+			&reap_children();
 		}
 	}
 }
