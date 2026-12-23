@@ -17976,7 +17976,7 @@ sub parse_query
 
 		my $idxscan = $4;
 		$cur_info{$t_pid}{vacuum} =~ /^([^\.]+)\./;
-		$curdb = $3;
+		$curdb = $1;
 
 		if (!$report_per_database) {
 			$curdb = $DBALL;
