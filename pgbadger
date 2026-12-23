@@ -20408,45 +20408,35 @@ sub get_file_size
 			$cmd_file_size = "ls -l '%f' | awk '{print \$5}'";
 		}
 
-		if (!$remote_host && !$http_download && !$ssh_download) {
-			$cmd_file_size =~ s/\%f/$logf/g;
-			&logmsg('DEBUG', "Looking for file size using command: $cmd_file_size");
-			$totalsize = `$cmd_file_size`;
-
-			chomp($totalsize);
-			if ($totalsize !~ /\d+/) {
-				if ($logf =~ /\.lz4$/i) {
-					# lz4 archive must be compressed with --content-size option to determine size. If not $totalsize is '-'
-					&logmsg('DEBUG', "Can't determine lz4 file size. Maybe file compressed without --content-size option ?");
-				} else {
-					&logmsg('DEBUG', "Can't determine uncompressed file size. Guess with compressed size * $XZ_FACTOR");
-				}
-				# Thus we use a hack to determine size
-				$cmd_file_size = "ls -l '%f' | awk '{print \$5}'";
-				$cmd_file_size =~ s/\%f/$logf/g;
-				$totalsize = `$cmd_file_size`;
-				$totalsize *= $XZ_FACTOR;
-			}
-		} elsif ($ssh_download && $logf =~ m#^ssh://([^\/]+)/(.*)#i) {
+		# With a remote file the command is executed on the remote host
+		my $file = $logf;
+		my $ssh_cmd = '';
+		if ($ssh_download && $logf =~ m#^ssh://([^\/]+)/(.*)#i) {
 			my $host_info = $1;
-			my $file = $2;
+			$file = $2;
 			my $ssh = $ssh_command || 'ssh';
 			if ($host_info =~ s/:(\d+)$//) {
 				$host_info = "-p $1 $host_info";
 			}
 			$ssh .= " -i $ssh_identity" if ($ssh_identity);
 			$ssh .= " $ssh_options" if ($ssh_options);
-			$cmd_file_size =~ s/\%f/$file/g;
-			$cmd_file_size =~ s/\$/\\\$/g;
-			&logmsg('DEBUG', "Looking for file size using command: $ssh $host_info \"$cmd_file_size\"");
-			$totalsize = `$ssh $host_info \"$cmd_file_size\"`;
-		} else {
-			$cmd_file_size =~ s/\%f/$logf/g;
-			$cmd_file_size =~ s/\$/\\\$/g;
-			&logmsg('DEBUG', "Looking for remote file size using command: $remote_command \"$cmd_file_size\"");
-			$totalsize = `$remote_command \"$cmd_file_size\"`;
+			$ssh_cmd = "$ssh $host_info";
+		} elsif ($remote_host) {
+			$ssh_cmd = $remote_command;
 		}
-		chomp($totalsize);
+
+		$totalsize = &exec_file_size_command($cmd_file_size, $file, $ssh_cmd);
+		if ($totalsize !~ /\d+/) {
+			if ($logf =~ /\.lz4$/i) {
+				# lz4 archive must be compressed with --content-size option to determine size. If not $totalsize is '-'
+				&logmsg('DEBUG', "Can't determine lz4 file size. Maybe file compressed without --content-size option ?");
+			} else {
+				&logmsg('DEBUG', "Can't determine uncompressed file size. Guess with compressed size * $XZ_FACTOR");
+			}
+			# Thus we use a hack to determine size
+			$totalsize = &exec_file_size_command("ls -l '%f' | awk '{print \$5}'", $file, $ssh_cmd);
+			$totalsize *= $XZ_FACTOR;
+		}
 		# For bz2 compressed file we don't know the real size
 		if ($logf =~ /\.bz2$/i) {
 			# apply deflate estimation factor
@@ -20484,6 +20474,29 @@ sub get_file_size
 	return $totalsize;
 }
 
+####
+# exec_file_size_command: replace %f by the file name in the command and
+#       return its output. The command is executed on the remote host when
+#       the ssh command to use is given.
+####
+sub exec_file_size_command
+{
+	my ($cmd, $file, $ssh_cmd) = @_;
+
+	$cmd =~ s/\%f/$file/g;
+	if ($ssh_cmd)
+	{
+		# The command is embedded in a double-quoted string run by the local shell
+		$cmd =~ s/\$/\\\$/g;
+		$cmd = "$ssh_cmd \"$cmd\"";
+	}
+	&logmsg('DEBUG', "Looking for " . ($ssh_cmd ? 'remote ' : '') . "file size using command: $cmd");
+	my $size = `$cmd`;
+	chomp($size);
+
+	return $size;
+}
+
 sub uncompress_commands
 {
 	my $file = shift();
@@ -20491,11 +20504,9 @@ sub uncompress_commands
 	return if (!$file);
 
 	my $uncompress = $zcat;
-	my $sample_cmd = 'zgrep';
 	if (($file =~ /\.bz2/i) && ($zcat =~ /^$zcat_cmd$/))
 	{
 		$uncompress = $bzcat;
-		$sample_cmd = 'bzgrep';
 	} elsif (($file =~ /\.zip/i) && ($zcat =~ /^$zcat_cmd$/)) {
 		$uncompress = $ucat;
 	} elsif (($file =~ /\.lz4/i) && ($zcat =~ /^$zcat_cmd$/)) {
@@ -20506,10 +20517,9 @@ sub uncompress_commands
 	elsif (($file =~ /\.xz/i) && ($zcat =~ /^$zcat_cmd$/))
 	{
 		$uncompress = $xzcat;
-		$sample_cmd = 'xzgrep';
 	}
 
-	return ($uncompress, $sample_cmd);
+	return $uncompress;
 }
 
 sub remote_error_filter_command
@@ -20708,7 +20718,7 @@ sub get_log_file
 	}
 	else
 	{
-		my ($uncompress, $sample_cmd) = &uncompress_commands($logf);
+		my $uncompress = &uncompress_commands($logf);
 
 		if (!$remote_host && !$http_download && !$ssh_download)
 		{
@@ -20764,15 +20774,17 @@ sub get_log_file
 					}
 					$ssh .= " -i $ssh_identity" if ($ssh_identity);
 					$ssh .= " $ssh_options" if ($ssh_options);
-					&logmsg('DEBUG', "Compressed log file, will use command: $ssh $host_info \"$uncompress '$file'\"");
+					my $sample_command = "$uncompress '$file' | grep -m 100 '[1234567890]'";
+					&logmsg('DEBUG', "Compressed log file, will use command: $ssh $host_info \"$sample_command\"");
 					# Open a pipe to zcat program for compressed log
-					open($lfile, '-|', "$ssh $host_info \"$sample_cmd -m 100 '[1234567890]' '$file'\"") || localdie("FATAL: cannot read from pipe to $ssh $host_info \"$sample_cmd -m 100 '' '$file'\". $!\n");
+					open($lfile, '-|', "$ssh $host_info \"$sample_command\"") || localdie("FATAL: cannot read from pipe to $ssh $host_info \"$sample_command\". $!\n");
 				}
 				else
 				{
-					&logmsg('DEBUG', "Compressed log file, will use command: $remote_command \"$uncompress '$logf'\"");
+					my $sample_command = "$uncompress '$logf' | grep -m 100 '[1234567890]'";
+					&logmsg('DEBUG', "Compressed log file, will use command: $remote_command \"$sample_command\"");
 					# Open a pipe to zcat program for compressed log
-					open($lfile, '-|', "$remote_command \"$sample_cmd -m 100 '[1234567890]' '$logf' 2>/dev/null\"") || localdie("FATAL: cannot read from pipe to $remote_command \"$sample_cmd -m 100 '' '$logf'\". $!\n");
+					open($lfile, '-|', "$remote_command \"$sample_command\"") || localdie("FATAL: cannot read from pipe to $remote_command \"$sample_command\". $!\n");
 				}
 			}
 			else
