@@ -287,7 +287,7 @@ my $lz4_uncompress_size     = " lz4 -v -c --list %f 2>&1 |tail -n 2|head -n1 | a
 
 my $zip_uncompress_size     = "unzip -l %f | awk '{if (NR==4) print \$1}'";
 my $xz_uncompress_size      = "xz --robot -l %f | grep totals | awk '{print \$5}'";
-my $zstd_uncompress_size    = "zstd -v -l %f |grep Decompressed | awk  -F\"[ (]*\" '{print \$5}'";
+my $zstd_uncompress_size    = "zstd -v -l %f 2>/dev/null |grep Decompressed | awk  -F '[ (]*' '{print \$5}'";
 my $format                  = '';
 my @outfiles                = ();
 my $outdir                  = '';
@@ -19817,7 +19817,6 @@ sub search_log_format
 
 	$isUTC = 0;
 
-
 	# jsonlog lines
 	if ($line =~ /\{"(timestamp|insertId)":"/)
 	{
@@ -20773,7 +20772,7 @@ sub get_log_file
 				{
 					&logmsg('DEBUG', "Compressed log file, will use command: $remote_command \"$uncompress '$logf'\"");
 					# Open a pipe to zcat program for compressed log
-					open($lfile, '-|', "$remote_command \"$sample_cmd -m 100 '[1234567890]' '$logf'\"") || localdie("FATAL: cannot read from pipe to $remote_command \"$sample_cmd -m 100 '' '$logf'\". $!\n");
+					open($lfile, '-|', "$remote_command \"$sample_cmd -m 100 '[1234567890]' '$logf' 2>/dev/null\"") || localdie("FATAL: cannot read from pipe to $remote_command \"$sample_cmd -m 100 '' '$logf'\". $!\n");
 				}
 			}
 			else
