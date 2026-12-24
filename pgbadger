@@ -808,6 +808,10 @@ my @avgs   = ();
 for (my $i = 0 ; $i < 60 ; $i += $avg_minutes) {
 	push(@avgs, sprintf("%02d", $i));
 }
+# When set, counters per minute of the queries are grouped by period of
+# $histo_avg_minutes when binary data are loaded, see group_minutes().
+my $group_minutes = 0;
+my %minute_period = ();
 my @histo_avgs = ();
 for (my $i = 0 ; $i < 60 ; $i += $histo_avg_minutes) {
 	push(@histo_avgs, sprintf("%02d", $i));
@@ -1946,6 +1950,7 @@ if (!$nofork)
 # Load all data gathered by all the different processes
 if (!$nofork)
 {
+	$group_minutes = &can_group_minutes() if (!$incremental);
 	foreach my $f (@tempfiles)
 	{
 		next if (!-e "$f->[1]" || -z "$f->[1]");
@@ -3234,6 +3239,9 @@ sub wait_report_processes
 sub build_period_report
 {
 	my ($label, $rel_path, $uri, $bindir, @days) = @_;
+
+	# From now binary data are only loaded to build reports
+	$group_minutes = &can_group_minutes();
 
 	if ($report_jobs > 1 && !$report_per_database)
 	{
@@ -16010,6 +16018,46 @@ sub limit_samples
 }
 
 ####
+# Return 1 when the reports do not need the counters per minute of the queries.
+# The HTML report shows them by period of --histo-average minutes (one hour by
+# default) and the text report does not use them, but all the details must be
+# preserved in the binary and JSON outputs.
+####
+sub can_group_minutes
+{
+	foreach my $ext ($extension, $dft_extens) {
+		return 0 if ($ext =~ /^(bin|json)/i);
+	}
+	foreach my $of (@outfiles) {
+		return 0 if ($of =~ /\.(bin|json)/i);
+	}
+
+	return 1;
+}
+
+####
+# Group the counters per minute of an hour by period of $histo_avg_minutes.
+# There is up to 60 entries per hour for each query, this is the main part
+# of the memory used to build a report over several days.
+####
+sub group_minutes
+{
+	my $hour = shift;
+
+	foreach my $k ('min', 'min_duration')
+	{
+		next if (!exists $hour->{$k});
+		my %period = ();
+		foreach my $min (keys %{$hour->{$k}})
+		{
+			$minute_period{$min} = &average_per_minutes($min, $histo_avg_minutes) if (!exists $minute_period{$min});
+			$period{$minute_period{$min}} += $hour->{$k}{$min};
+		}
+		$hour->{$k} = \%period;
+	}
+}
+
+####
 # Merge statistics of normalized queries loaded from a binary file ($src) into
 # the global ones ($dst). Used for normalyzed_info, prepare_info and bind_info.
 # Queries not already known are moved instead of being copied and each entry is
@@ -16028,6 +16076,13 @@ sub merge_query_info
 		foreach my $stmt (keys %{$src_db})
 		{
 			my $s = delete $src_db->{$stmt};
+
+			if ($group_minutes)
+			{
+				foreach my $day (values %{$s->{chronos}}) {
+					&group_minutes($_) foreach (values %{$day});
+				}
+			}
 
 			if (!exists $dst_db->{$stmt})
 			{
