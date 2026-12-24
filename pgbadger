@@ -3223,6 +3223,8 @@ sub build_incremental_reports
 		my $binpath = '';
 		$binpath = $weeks_directories{$wn}{prefix} if (defined $weeks_directories{$wn}{prefix});
 		my $wdir = '';
+		my %complete = &get_complete_days($binpath || $outdir, @wdays);
+		my $reduced = '';
 
 		# Load data per day
 		foreach my $bpath (@wdays)
@@ -3248,6 +3250,11 @@ sub build_incremental_reports
 					load_stats($fht);
 					$fht->close();
 				}
+			}
+			if ($complete{$incr_date} gt $reduced)
+			{
+				&reduce_loaded_stats($reduced, $complete{$incr_date});
+				$reduced = $complete{$incr_date};
 			}
 		}
 
@@ -3317,6 +3324,9 @@ sub build_month_reports
 	# First clear previous stored statistics
 	&init_stats_vars();
 
+	my %complete = &get_complete_days($outdir, @build_directories);
+	my $reduced = '';
+
 	foreach my $bpath (sort @build_directories) {
 
 		$incr_date = $bpath;
@@ -3341,6 +3351,11 @@ sub build_month_reports
 			$fht->open("< $outdir/$bpath/$f") or localdie("FATAL: can't open file $outdir/$bpath/$f, $!\n");
 			load_stats($fht);
 			$fht->close();
+		}
+		if ($complete{$incr_date} gt $reduced)
+		{
+			&reduce_loaded_stats($reduced, $complete{$incr_date});
+			$reduced = $complete{$incr_date};
 		}
 	}
 
@@ -15959,6 +15974,149 @@ sub show_pgb_reserved_pool
 	</div><!-- end of pgbmost-used-reserved-pool -->
 };
 
+}
+
+# For each day (YYYY-MM-DD) of a weekly or monthly report, get the first day
+# that can still receive data once the binary files of this day are loaded, or
+# an empty string for the last one. Log entries that are not in chronological
+# order are stored in the files of a later day than their own.
+sub get_complete_days
+{
+	my ($dir, @days) = @_;
+
+	@days = sort @days;
+	my %complete = map { $_ => '' } @days;
+
+	# JSON output contains all the counters, they can not be reduced
+	return %complete if (grep { (&set_output_extension('', $_, ''))[1] eq 'json' } @outfiles);
+
+	my $first = '';
+	for (my $i = $#days; $i > 0; $i--)
+	{
+		(my $path = "$dir/$days[$i]") =~ s/(\d+)-(\d+)-(\d+)$/$1\/$2\/$3/;
+		if (opendir(DIR, $path))
+		{
+			my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
+			closedir DIR;
+			foreach my $f (@mfiles)
+			{
+				my $day = &get_first_day("$path/$f");
+				$first = $day if ($day && (!$first || $day lt $first));
+			}
+		}
+		$complete{$days[$i-1]} = $first;
+	}
+
+	return %complete;
+}
+
+# Get the first day (YYYY-MM-DD) that has counters per second in a binary file
+sub get_first_day
+{
+	my $file = shift;
+
+	my $fht = new IO::File;
+	$fht->open("< $file") or localdie("FATAL: can't open file $file, $!\n");
+	my $stats = fd_retrieve($fht);
+	$fht->close();
+
+	my $first = '';
+	foreach my $o ($stats->{pgb_overall_stat}, values %{$stats->{overall_stat}})
+	{
+		next if (ref($o) ne 'HASH' || !exists $o->{peak});
+		foreach my $k (keys %{$o->{peak}}) {
+			$first = $k if (!$first || $k lt $first);
+		}
+	}
+	$first =~ s/\s.*//;
+	foreach my $info ($stats->{pgb_per_minute_info}, values %{$stats->{per_minute_info}})
+	{
+		foreach my $d (keys %{$info})
+		{
+			(my $day = $d) =~ s/^(\d{4})(\d{2})(\d{2})$/$1-$2-$3/;
+			$first = $day if (!$first || $day lt $first);
+		}
+	}
+
+	return $first;
+}
+
+# Reduce the memory used by the weekly and monthly reports. The binary files
+# have counters per second, but the reports only show the peak of each counter
+# and the lowest and highest second of each minute. Only keep these seconds for
+# the days (YYYY-MM-DD) from the first parameter and before the second one,
+# all their data must have been loaded, see get_complete_days().
+sub reduce_loaded_stats
+{
+	my ($from, $to) = @_;
+
+	foreach my $curdb (keys %overall_stat)
+	{
+		next if (ref($overall_stat{$curdb}) ne 'HASH' || !exists $overall_stat{$curdb}{peak});
+		&reduce_peak($overall_stat{$curdb}{peak}, $to);
+	}
+	&reduce_peak($pgb_overall_stat{peak}, $to) if (exists $pgb_overall_stat{peak});
+
+	$from =~ s/-//g;
+	$to =~ s/-//g;
+	foreach my $info (values %per_minute_info, \%pgb_per_minute_info)
+	{
+		foreach my $d (grep { $_ ge $from && $_ lt $to } keys %{$info})
+		{
+			foreach my $h (values %{$info->{$d}})
+			{
+				foreach my $m (values %{$h})
+				{
+					foreach my $type (keys %{$m})
+					{
+						next if ($type eq 'autovacuum' || ref($m->{$type}) ne 'HASH' || !exists $m->{$type}{second});
+						&reduce_seconds($m->{$type});
+					}
+				}
+			}
+		}
+	}
+}
+
+# Only keep the timestamps before the given day that have the highest value of
+# a counter, the first one in case of equality. See get_peak_key().
+sub reduce_peak
+{
+	my ($peak, $day) = @_;
+
+	my %max = ();
+	foreach my $k (keys %{$peak})
+	{
+		next if ($k ge $day);
+		my $p = $peak->{$k};
+		foreach my $c (keys %{$p})
+		{
+			my $cmp = (exists $max{$c}) ? ($p->{$c} || 0) <=> ($peak->{$max{$c}}{$c} || 0) : 1;
+			$max{$c} = $k if ($cmp > 0 || ($cmp == 0 && $k lt $max{$c}));
+		}
+	}
+	my %keep = map { $_ => 1 } values %max;
+	foreach my $k (keys %{$peak}) {
+		delete $peak->{$k} if ($k lt $day && !exists $keep{$k});
+	}
+}
+
+# Only keep the seconds with the lowest and the highest value of a minute.
+sub reduce_seconds
+{
+	my $info = shift;
+
+	my $second = $info->{second};
+	return if (keys %{$second} <= 2);
+
+	my ($min, $max);
+	foreach my $s (keys %{$second})
+	{
+		$min = $s if (!defined $min || $second->{$s} < $second->{$min});
+		$max = $s if (!defined $max || $second->{$s} > $second->{$max});
+	}
+	# Use a new hash, deleting keys does not free the memory of the buckets
+	$info->{second} = { $min => $second->{$min}, $max => $second->{$max} };
 }
 
 sub load_stats
