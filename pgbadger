@@ -22122,11 +22122,8 @@ sub highlight_code {
 	$next_token //= '';
 
 	# Colorize operators
-	while ( my ( $k, $v ) = each %{ $self->{'dict'}->{'symbols'} } ) {
-		if ( $token eq $k ) {
-			$token = '<span class="sy0">' . $v . '</span>';
-			return $token;
-		}
+	if ( exists $self->{'dict'}->{'symbols'}{$token} ) {
+		return '<span class="sy0">' . $self->{'dict'}->{'symbols'}{$token} . '</span>';
 	}
 
 	# lowercase/uppercase keywords taking care of function with same name
@@ -25734,11 +25731,11 @@ sub _add_token {
 	}
 
 	# Format cast in function code
-	my $reg = join( '|', @{ $self->{'types'} } );
-	$reg =
-'(?:TIMESTAMP(\s*\(\s*\d+\s*\))? WITH TIME ZONE|TIMESTAMP(\s*\(\s*\d+\s*\))? WITHOUT TIME ZONE|CHARACTER VARYING|'
-	  . $reg . ')';
 	if ( $token =~ /::/ ) {
+		my $reg = join( '|', @{ $self->{'types'} } );
+		$reg =
+'(?:TIMESTAMP(\s*\(\s*\d+\s*\))? WITH TIME ZONE|TIMESTAMP(\s*\(\s*\d+\s*\))? WITHOUT TIME ZONE|CHARACTER VARYING|'
+		  . $reg . ')';
 		$token =~ s/::($reg)/'::' . lc($1)/igse if ( $self->{'uc_types'} == 1 );
 		$token =~ s/::($reg)/'::' . uc($1)/igse if ( $self->{'uc_types'} == 2 );
 		$token =~ s/::($reg)/'::' . ucfirst(lc($1))/igse
@@ -25883,6 +25880,34 @@ sub _token {
 	return shift @{ $self->{'_tokens'} };
 }
 
+=head2 _in_list
+
+Check if an uppercase token is part of one of the lists of words: keywords,
+types or sql_keywords. The search is done in a hash built on first use from
+the list and built again if the list has been replaced or extended.
+
+=cut
+
+sub _in_list {
+	my ( $self, $list, $token ) = @_;
+
+	my $words = $self->{$list} || [];
+	my $index = $self->{'_index'}{$list};
+	if (   !$index
+		or $index->{'list'} != $words
+		or $index->{'size'} != scalar @{$words} )
+	{
+		$index = {
+			'list'  => $words,
+			'size'  => scalar @{$words},
+			'words' => { map { $_ => 1 } @{$words} }
+		};
+		$self->{'_index'}{$list} = $index;
+	}
+
+	return exists $index->{'words'}{$token} ? 1 : 0;
+}
+
 =head2 _is_keyword
 
 Check if a token is a known SQL keyword.
@@ -25904,6 +25929,13 @@ sub _is_keyword {
 
 	# Remove cast if any
 	$token =~ s/::[^:]+$//;
+
+	# Most of the tokens are not keywords, do not go through all the checks
+	# of false positives below for them. QUERY is the only false negative.
+	my $uc_token = uc($token);
+	return 0
+	  if ( !$self->_in_list( 'keywords', $uc_token )
+		and $uc_token ne 'QUERY' );
 
 	$next_token //= '';
 
@@ -25967,7 +25999,7 @@ sub _is_keyword {
 		  ( $next_token || '' ), "\n";
 	}
 
-	return ~~ grep { $_ eq uc($token) } @{ $self->{'keywords'} };
+	return $self->_in_list( 'keywords', $uc_token );
 }
 
 =head2 _is_type
@@ -25989,6 +26021,11 @@ sub _is_type {
 		  ( grep { uc($_) eq uc($token) } @{ $self->{'types'} } ), "\n";
 	}
 
+	# Remove any parameter to the type
+	my $uc_type = uc($token);
+	$uc_type =~ s/\s*\(.*//;
+	return 0 if ( !$self->_in_list( 'types', $uc_type ) );
+
 	return 0
 	  if ( $token =~ /^(int4|int8|num|tstz|ts|date)range$/i
 		and ( not defined $next_token or $next_token eq '(' ) );
@@ -25997,22 +26034,21 @@ sub _is_type {
 
 	# Typically case of a data type used as an object name
 	if ( defined $next_token ) {
-		if (    grep { $_ eq uc($token) } @{ $self->{'types'} }
-			and grep  { $_ eq uc($next_token) } @{ $self->{'types'} }
+		if (    $self->_in_list( 'types', uc($token) )
+			and $self->_in_list( 'types', uc($next_token) )
 			and !grep { $_ eq uc($next_token) } @composite_types )
 		{
 			return 0;
 		}
 	}
 
-	$token =~ s/\s*\(.*//;    # remove any parameter to the type
-	return ~~ grep { $_ eq uc($token) } @{ $self->{'types'} };
+	return 1;
 }
 
 sub _is_sql_keyword {
 	my ( $self, $token ) = @_;
 
-	return ~~ grep { $_ eq uc($token) } @{ $self->{'sql_keywords'} };
+	return $self->_in_list( 'sql_keywords', uc($token) );
 }
 
 =head2 _is_comment
@@ -26042,13 +26078,14 @@ sub _is_function {
 
 	return undef if ( !$token );
 
-	if ( $token =~ $self->{'functions_re'} ) {
+	# Check the context of the function first, this is
+	# far less expensive than looking for its name.
+	if ( defined $last_token and defined $next_token ) {
+		return undef if ( $next_token ne '(' );
+		return undef if ( $self->{'_is_in_create'} == 1 );
+	}
 
-		# Check the context of the function
-		if ( defined $last_token and defined $next_token ) {
-			return undef if ( $next_token ne '(' );
-			return undef if ( $self->{'_is_in_create'} == 1 );
-		}
+	if ( $token =~ $self->{'functions_re'} ) {
 		return $1;
 	}
 	else {
