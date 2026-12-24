@@ -41,10 +41,12 @@ $ret = `cat $JSON | perl -pe 's/.*"select":([1-9]+),.*/\$1/'`;
 ok( $? == 0 && $ret > 0, "Light log from STDIN");
 
 $ret = `perl pgbadger -q --outdir '.' -o $TEXT -o $JSON -o - -x json $LOG > t/ret.json`;
+# The parse time in the text report changes its size (0ms or 1s)
+`sed -i '/^Parsed .* log entries in /d' $TEXT`;
 my $ret2 = `stat --printf='%s' t/ret.json $TEXT $JSON`;
 chomp($ret);
 chomp($ret2);
-ok( $? == 0 && $ret2 eq '724001662872400', "Multiple output format '$ret2' = '724001662872400'");
+ok( $? == 0 && $ret2 eq '724001659672400', "Multiple output format '$ret2' = '724001659672400'");
 
 `perl pgbadger -q -o /tmp/syslog.html $SYSLOG`;
 $ret = `perl pgbadger -q -o - $SYSLOG`;
