@@ -434,6 +434,11 @@ my $nofork = 0;
 
 my $curl_command = 'curl -k -s ';
 
+# The same queries are found in several reports, keep the result of the
+# prettifier. The cache is emptied when it exceeds this size in bytes.
+my $HIGHLIGHT_CACHE_MAX  = 33554432;
+my %highlight_cache      = ();
+my $highlight_cache_size = 0;
 my $sql_prettified = pgFormatter::Beautify->new('colorize' => 1, 'format' => 'html', 'uc_keywords' => 0);
 
 # Flag for logs using UTC, in this case we don't autodetect the timezone
@@ -17402,6 +17407,9 @@ sub highlight_code
 	# than 10KB as this will take too much time
 	return $code if (length($code) > $MAX_QUERY_LENGTH);
 
+	return $highlight_cache{$code} if (exists $highlight_cache{$code});
+	my $key = $code;
+
 	# prettify SQL query
 	if (!$noprettify) {
 		$sql_prettified->query($code);
@@ -17413,6 +17421,18 @@ sub highlight_code
 	{
 		$code = encode('UTF-8', $code);
 	}
+
+	if (!$noprettify)
+	{
+		$highlight_cache_size += length($key) + length($code);
+		if ($highlight_cache_size > $HIGHLIGHT_CACHE_MAX)
+		{
+			%highlight_cache = ();
+			$highlight_cache_size = length($key) + length($code);
+		}
+		$highlight_cache{$key} = $code;
+	}
+
 	return $code;
 }
 
