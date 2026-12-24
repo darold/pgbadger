@@ -60,6 +60,7 @@ $SIG{'CHLD'} = 'DEFAULT';
 
 my $TMP_DIR      = File::Spec->tmpdir() || '/tmp';
 my %RUNNING_PIDS = ();
+my $failed_children = 0;
 my @tempfiles    = ();
 my $parent_pid   = $$;
 my $interrupt    = 0;
@@ -263,6 +264,7 @@ sub reap_children
 	my $nreaped = 0;
 	while ((my $kid = waitpid(-1, WNOHANG)) > 0)
 	{
+		$failed_children++ if ($? && exists $RUNNING_PIDS{$kid});
 		delete $RUNNING_PIDS{$kid};
 		$nreaped++;
 	}
@@ -959,6 +961,10 @@ if ($^O =~ /MSWin32|dos/i)
 	$queue_size = 1;
 	$job_per_file = 1;
 }
+
+# Number of processes that can be used to build the incremental reports
+my $report_jobs = ($job_per_file > $queue_size) ? $job_per_file : $queue_size;
+$report_jobs = 1 if ($nofork);
 
 # Test file creation before going to parse log
 my $tmpfh = new IO::File ">$current_out_file";
@@ -2248,6 +2254,9 @@ Options:
 			     csvlog format.
     -J | --Jobs number     : number of log files to parse in parallel. Process
 			     one file at a time by default.
+			     In incremental mode -j and -J also set the number
+			     of reports built in parallel, each process needs
+			     the memory to load the data of its report.
     -l | --last-parsed file: allow incremental log parsing by registering the
 			     last datetime and line parsed. Useful if you want
 			     to watch errors since last run or if you want one
@@ -3109,9 +3118,8 @@ sub build_incremental_reports
 {
 	my @build_directories = @_;
 
-	my $destdir = $html_outdir || $outdir;
-
 	my %weeks_directories = ();
+	$failed_children = 0;
 	foreach my $bpath (sort @build_directories)
 	{
 		my $binpath = '';
@@ -3136,376 +3144,234 @@ sub build_incremental_reports
 			}
 		}
 
-		# First clear previous stored statistics
-		&init_stats_vars();
-
-		# Load all data gathered by all the different processes
-		$destdir = $binpath || $outdir;
-		if (opendir(DIR, "$destdir/$bpath"))
-		{
-			my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
-			closedir DIR;
-			foreach my $f (@mfiles)
-			{
-				my $fht = new IO::File;
-				$fht->open("< $destdir/$bpath/$f") or localdie("FATAL: can't open file $destdir/$bpath/$f, $!\n");
-				load_stats($fht);
-				$fht->close();
-			}
+		if ($bpath !~ m#^\d+/\d+/\d+#) {
+			&logmsg('ERROR', "invalid path: $bpath, can not create subdirectories.");
 		}
 
-		$destdir = $html_outdir || $outdir;
-		foreach my $db (sort keys %DBLIST)
-		{
-			#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
-			my $tmp_dir = "$destdir/" . &db_path_name($db, 1, "$destdir/");
-			$tmp_dir = $destdir if (!$report_per_database);
-
-			# Generate reports for each specified output format
-			foreach $outfile (@outfiles)
-			{
-				# Reports are already stored in a per-database subdirectory in
-				# incremental mode, do not prefix the file name with the database
-				# name or the calendar and links of the global index are broken.
-				my ($out_filename, $out_ext) = &set_output_extension('', $outfile, '');
-				$extens = $out_ext;
-				$current_out_file = $out_filename;
-
-				&logmsg('LOG', "Ok, generating $extens daily report into $tmp_dir/$bpath/...");
-				# set path and create subdirectories
-				mkdir("$tmp_dir") if (!-d "$tmp_dir");
-				if ($bpath =~ m#^(\d+)/(\d+)/(\d+)#)
-				{
-					mkdir("$tmp_dir/$1") if (!-d "$tmp_dir/$1");
-					mkdir("$tmp_dir/$1/$2") if (!-d "$tmp_dir/$1/$2");
-					mkdir("$tmp_dir/$1/$2/$3") if (!-d "$tmp_dir/$1/$2/$3");
-				}
-				else
-				{
-					&logmsg('ERROR', "invalid path: $bpath, can not create subdirectories.");
-				}
-
-				$fh = new IO::File ">$tmp_dir/$bpath/$current_out_file";
-				if (not defined $fh) {
-					localdie("FATAL: can't write to $tmp_dir/$bpath/$current_out_file, $!\n");
-				}
-				if (($extens eq 'text') || ($extens eq 'txt'))
-				{
-					if ($error_only) {
-						&dump_error_as_text($db);
-					} else {
-						&dump_as_text($db);
-					}
-				}
-				elsif ($extens eq 'json')
-				{
-					if ($error_only) {
-						&dump_error_as_json($db);
-					} else {
-						&dump_as_json($db);
-					}
-				}
-				else
-				{
-					&dump_as_html('../../..', $db);
-				}
-				$fh->close;
-			}
-
-		}
+		&build_period_report('daily', $bpath, '../../..', $binpath || $outdir, $incr_date);
 	}
 
 	# Build a report per week
 	foreach my $wn (sort { $a <=> $b } keys %weeks_directories)
 	{
-		&init_stats_vars();
-
 		# Get all days of the current week
 		my $getwnb = $wn;
 		$getwnb-- if (!$iso_week_number);
 		my @wdays = &get_wdays_per_month($getwnb, $weeks_directories{$wn}{dir});
-		my $binpath = '';
-		$binpath = $weeks_directories{$wn}{prefix} if (defined $weeks_directories{$wn}{prefix});
+		my $binpath = $weeks_directories{$wn}{prefix} || $outdir;
 		my $wdir = '';
-		my %complete = &get_complete_days($binpath || $outdir, @wdays);
-		my $reduced = '';
 
-		# Load data per day
-		foreach my $bpath (@wdays)
+		foreach my $day (@wdays)
 		{
-			$incr_date = $bpath;
-			$bpath =~ s/\-/\//g;
-			$incr_date =~ /^(\d+)\-(\d+)\-(\d+)$/;
-			$wdir = "$1/week-$wn";
-
-			$destdir = $binpath || $outdir;
-			# Load all data gathered by all the differents processes
-			if (-e "$destdir/$bpath")
-			{
-				unless(opendir(DIR, "$destdir/$bpath")) {
-					localdie("FATAL: can't opendir $destdir/$bpath: $!\n");
-				}
-				my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
-				closedir DIR;
-				foreach my $f (@mfiles)
-				{
-					my $fht = new IO::File;
-					$fht->open("< $destdir/$bpath/$f") or localdie("FATAL: can't open file $destdir/$bpath/$f, $!\n");
-					load_stats($fht);
-					$fht->close();
-				}
-			}
-			if ($complete{$incr_date} gt $reduced)
-			{
-				&reduce_loaded_stats($reduced, $complete{$incr_date});
-				$reduced = $complete{$incr_date};
-			}
+			$incr_date = $day;
+			$wdir = "$1/week-$wn" if ($day =~ /^(\d+)\-(\d+)\-(\d+)$/);
 		}
 
-		$destdir = $html_outdir || $outdir;
-		foreach my $db (sort keys %DBLIST)
-		{
-			#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
-			my $tmp_dir = "$destdir/" . &db_path_name($db, 1, "$destdir/");
-			$tmp_dir = $destdir if (!$report_per_database);
-
-			# Generate reports for each specified output format
-			foreach $outfile (@outfiles)
-			{
-				# Reports are already stored in a per-database subdirectory in
-				# incremental mode, do not prefix the file name with the database
-				# name or the calendar and links of the global index are broken.
-				my ($out_filename, $out_ext) = &set_output_extension('', $outfile, '');
-				$extens = $out_ext;
-				$current_out_file = $out_filename;
-
-				&logmsg('LOG', "Ok, generating $extens weekly report into $tmp_dir/$wdir/...");
-				mkdir("$tmp_dir") if (!-d "$tmp_dir");
-				my $path = $tmp_dir;
-				foreach my $d (split('/', $wdir))
-				{
-					mkdir("$path/$d") if (!-d "$path/$d");
-					$path .= "/$d";
-				}
-
-				$fh = new IO::File ">$tmp_dir/$wdir/$current_out_file";
-				if (not defined $fh) {
-					localdie("FATAL: can't write to $tmp_dir/$wdir/$current_out_file, $!\n");
-				}
-				if (($extens eq 'text') || ($extens eq 'txt'))
-				{
-					if ($error_only) {
-						&dump_error_as_text($db);
-					} else {
-						&dump_as_text($db);
-					}
-				}
-				elsif ($extens eq 'json')
-				{
-					if ($error_only) {
-						&dump_error_as_json($db);
-					} else {
-						&dump_as_json($db);
-					}
-				}
-				else
-				{
-					&dump_as_html('../..', $db);
-				}
-				$fh->close;
-			}
-		}
+		&build_period_report('weekly', $wdir, '../..', $binpath, @wdays);
 	}
+
+	# Wait for the end of all reports
+	&wait_report_processes(1);
 
 	# Generate global index to access incremental reports
 	&build_global_index();
+}
+
+####
+# Load all binary files of the given days (YYYY-MM-DD) stored in $bindir
+####
+sub load_binary_days
+{
+	my ($bindir, @days) = @_;
+
+	my %complete = &get_complete_days($bindir, @days);
+	my $reduced = '';
+
+	foreach my $day (@days)
+	{
+		(my $dir = "$bindir/$day") =~ s/(\d+)-(\d+)-(\d+)$/$1\/$2\/$3/;
+		if (-e $dir)
+		{
+			opendir(DIR, $dir) or localdie("FATAL: can't opendir $dir: $!\n");
+			my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
+			closedir DIR;
+			foreach my $f (@mfiles)
+			{
+				my $fht = new IO::File;
+				$fht->open("< $dir/$f") or localdie("FATAL: can't open file $dir/$f, $!\n");
+				load_stats($fht);
+				$fht->close();
+			}
+		}
+		if ($complete{$day} gt $reduced)
+		{
+			&reduce_loaded_stats($reduced, $complete{$day});
+			$reduced = $complete{$day};
+		}
+	}
+}
+
+####
+# Wait until less than $max processes building reports are running
+####
+sub wait_report_processes
+{
+	my $max = shift;
+
+	while (scalar keys %RUNNING_PIDS >= $max) {
+		&reap_children();
+	}
+	localdie("FATAL: a process building reports has failed, see messages above.\n") if ($failed_children);
+}
+
+####
+# Build the reports of a period (day, week or month) from the binary files of
+# the given days (YYYY-MM-DD) stored in $bindir. With -j or -J reports are built in parallel:
+# there is a process per period or, when a report per database is requested
+# (--explode), the period is loaded only once and there is a process per
+# database. The caller must call wait_report_processes(1) after the last period.
+####
+sub build_period_report
+{
+	my ($label, $rel_path, $uri, $bindir, @days) = @_;
+
+	if ($report_jobs > 1 && !$report_per_database)
+	{
+		&wait_report_processes($report_jobs);
+		spawn sub
+		{
+			&init_stats_vars();
+			&load_binary_days($bindir, @days);
+			foreach my $db (sort keys %DBLIST) {
+				&write_period_report($label, $rel_path, $uri, $db);
+			}
+			return 0;
+		};
+		return;
+	}
+
+	# First clear previous stored statistics
+	&init_stats_vars();
+	&load_binary_days($bindir, @days);
+
+	foreach my $db (sort keys %DBLIST)
+	{
+		if ($report_jobs > 1)
+		{
+			&wait_report_processes($report_jobs);
+			spawn sub
+			{
+				&write_period_report($label, $rel_path, $uri, $db);
+				return 0;
+			};
+		}
+		else
+		{
+			&write_period_report($label, $rel_path, $uri, $db);
+		}
+	}
+	&wait_report_processes(1) if ($report_jobs > 1);
+}
+
+####
+# Write the reports of a period for a database, in all output formats, using
+# the statistics currently in memory.
+####
+sub write_period_report
+{
+	my ($label, $rel_path, $uri, $db) = @_;
+
+	my $destdir = $html_outdir || $outdir;
+
+	#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
+	my $tmp_dir = "$destdir/" . &db_path_name($db, 1, "$destdir/");
+	$tmp_dir = $destdir if (!$report_per_database);
+
+	# Generate reports for each specified output format
+	foreach $outfile (@outfiles)
+	{
+		# Reports are already stored in a per-database subdirectory in
+		# incremental mode, do not prefix the file name with the database
+		# name or the calendar and links of the global index are broken.
+		my ($out_filename, $out_ext) = &set_output_extension('', $outfile, '');
+		$extens = $out_ext;
+		$current_out_file = $out_filename;
+
+		&logmsg('LOG', "Ok, generating $extens $label report into $tmp_dir/$rel_path/$current_out_file");
+
+		# set path and create subdirectories
+		mkdir("$tmp_dir") if (!-d "$tmp_dir");
+		my $path = $tmp_dir;
+		foreach my $d (split('/', $rel_path))
+		{
+			mkdir("$path/$d") if (!-d "$path/$d");
+			$path .= "/$d";
+		}
+
+		$fh = new IO::File ">$path/$current_out_file";
+		if (not defined $fh) {
+			localdie("FATAL: can't write to $path/$current_out_file, $!\n");
+		}
+		if (($extens eq 'text') || ($extens eq 'txt'))
+		{
+			if ($error_only) {
+				&dump_error_as_text($db);
+			} else {
+				&dump_as_text($db);
+			}
+		}
+		elsif ($extens eq 'json')
+		{
+			if ($error_only) {
+				&dump_error_as_json($db);
+			} else {
+				&dump_as_json($db);
+			}
+		}
+		else
+		{
+			&dump_as_html($uri, $db);
+		}
+		$fh->close;
+	}
 }
 
 sub build_month_reports
 {
 	my ($month_path, @build_directories) = @_;
 
-	# First clear previous stored statistics
-	&init_stats_vars();
-
-	my %complete = &get_complete_days($outdir, @build_directories);
-	my $reduced = '';
-
-	foreach my $bpath (sort @build_directories) {
-
-		$incr_date = $bpath;
-		$last_incr_date = $bpath;
-
-		# Set the path to binary files
-		$bpath =~ s/\-/\//g;
-
-		# Get the week number following the date
-		$incr_date =~ /^(\d+)-(\d+)\-(\d+)$/;
-
-		&logmsg('DEBUG', "reading month statistics from $outdir/$bpath");
-
-		# Load all data gathered by all the different processes
-		unless(opendir(DIR, "$outdir/$bpath")) {
-			localdie("FATAL: can't opendir $outdir/$bpath: $!\n");
-		}
-		my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
-		closedir DIR;
-		foreach my $f (@mfiles) {
-			my $fht = new IO::File;
-			$fht->open("< $outdir/$bpath/$f") or localdie("FATAL: can't open file $outdir/$bpath/$f, $!\n");
-			load_stats($fht);
-			$fht->close();
-		}
-		if ($complete{$incr_date} gt $reduced)
-		{
-			&reduce_loaded_stats($reduced, $complete{$incr_date});
-			$reduced = $complete{$incr_date};
-		}
-	}
-
-	my $dest_dir = $html_outdir || $outdir;
-	foreach my $db (sort keys %DBLIST)
-	{
-		my $tmp_dir = "$dest_dir/" . &db_path_name($db, 1, "$dest_dir/");
-		$tmp_dir = $dest_dir if (!$report_per_database);
-
-		# Generate reports for each specified output format
-		foreach $outfile (@outfiles)
-		{
-			# Reports are already stored in a per-database subdirectory in
-			# incremental mode, do not prefix the file name with the database
-			# name or the calendar and links of the global index are broken.
-			my ($out_filename, $out_ext) = &set_output_extension('', $outfile, '');
-			$extens = $out_ext;
-			$current_out_file = $out_filename;
-
-			&logmsg('LOG', "Ok, generating $extens monthly report into $tmp_dir/$month_path/$current_out_file");
-			mkdir("$tmp_dir") if (!-d "$tmp_dir");
-			my $path = $tmp_dir;
-			foreach my $d (split('/', $month_path)) {
-				mkdir("$path/$d") if (!-d "$path/$d");
-				$path .= "/$d";
-			}
-			$fh = new IO::File ">$tmp_dir/$month_path/$current_out_file";
-			if (not defined $fh) {
-				localdie("FATAL: can't write to $tmp_dir/$month_path/$current_out_file, $!\n");
-			}
-			if (($extens eq 'text') || ($extens eq 'txt'))
-			{
-				if ($error_only) {
-					&dump_error_as_text($db);
-				} else {
-					&dump_as_text($db);
-				}
-			}
-			elsif ($extens eq 'json')
-			{
-				if ($error_only) {
-					&dump_error_as_json($db);
-				} else {
-					&dump_as_json($db);
-				}
-			}
-			else
-			{
-				&dump_as_html('../..', $db);
-			}
-			$fh->close;
-		}
-	}
-	# Generate global index to access incremental reports
-	&build_global_index();
+	&build_cumulative_report('monthly', $month_path, @build_directories);
 }
 
 sub build_day_reports
 {
 	my ($day_path, @build_directories) = @_;
 
-	# First clear previous stored statistics
-	&init_stats_vars();
+	&build_cumulative_report('daily', $day_path, @build_directories);
+}
 
-	foreach my $bpath (sort @build_directories) {
+####
+# Build a single report from the binary files of a list of days
+####
+sub build_cumulative_report
+{
+	my ($label, $rel_path, @build_directories) = @_;
 
-		$incr_date = $bpath;
-		$last_incr_date = $bpath;
-
-		# Set the path to binary files
-		$bpath =~ s/\-/\//g;
-
-		# Get the week number following the date
-		$incr_date =~ /^(\d+)-(\d+)\-(\d+)$/;
-
-		&logmsg('DEBUG', "reading month statistics from $outdir/$bpath");
-
-		# Load all data gathered by all the different processes
-		unless(opendir(DIR, "$outdir/$bpath")) {
-			localdie("FATAL: can't opendir $outdir/$bpath: $!\n");
-		}
-		my @mfiles = grep { !/^\./ && ($_ =~ /\.bin$/) } readdir(DIR);
-		closedir DIR;
-		foreach my $f (@mfiles) {
-			my $fht = new IO::File;
-			$fht->open("< $outdir/$bpath/$f") or localdie("FATAL: can't open file $outdir/$bpath/$f, $!\n");
-			load_stats($fht);
-			$fht->close();
-		}
-	}
-
-	my $dest_dir = $html_outdir || $outdir;
-	foreach my $db (sort keys %DBLIST)
+	$failed_children = 0;
+	my @days = sort @build_directories;
+	foreach my $day (@days)
 	{
-		my $tmp_dir = "$dest_dir/" . &db_path_name($db, 1, "$dest_dir/");
-		$tmp_dir = $dest_dir if (!$report_per_database);
-
-		# Generate reports for each specified output format
-		foreach $outfile (@outfiles)
-		{
-			# Reports are already stored in a per-database subdirectory in
-			# incremental mode, do not prefix the file name with the database
-			# name or the calendar and links of the global index are broken.
-			my ($out_filename, $out_ext) = &set_output_extension('', $outfile, '');
-			$extens = $out_ext;
-			$current_out_file = $out_filename;
-
-			&logmsg('LOG', "Ok, generating $extens daily report into $tmp_dir/$day_path/$current_out_file");
-			mkdir("$tmp_dir") if (!-d "$tmp_dir");
-			my $path = $tmp_dir;
-			foreach my $d (split('/', $day_path))
-			{
-				mkdir("$path/$d") if (!-d "$path/$d");
-				$path .= "/$d";
-			}
-			$fh = new IO::File ">$tmp_dir/$day_path/$current_out_file";
-			if (not defined $fh) {
-				localdie("FATAL: can't write to $tmp_dir/$day_path/$current_out_file, $!\n");
-			}
-			if (($extens eq 'text') || ($extens eq 'txt'))
-			{
-				if ($error_only) {
-					&dump_error_as_text($db);
-				} else {
-					&dump_as_text($db);
-				}
-			}
-			elsif ($extens eq 'json')
-			{
-				if ($error_only) {
-					&dump_error_as_json($db);
-				} else {
-					&dump_as_json($db);
-				}
-			}
-			else
-			{
-				&dump_as_html('../..', $db);
-			}
-			$fh->close;
-		}
+		$incr_date = $day;
+		$last_incr_date = $day;
+		&logmsg('DEBUG', "reading statistics of $day from $outdir");
 	}
+
+	&build_period_report($label, $rel_path, '../..', $outdir, @days);
+	&wait_report_processes(1);
+
 	# Generate global index to access incremental reports
 	&build_global_index();
 }
-
 
 sub build_global_index
 {
@@ -7989,7 +7855,7 @@ sub html_header
 	if ($report_title) {
 		$local_title = $report_title;
 	}
-	$report_title ||= 'pgBadger';
+	my $brand_title = $report_title || 'pgBadger';
 
 	print $fh qq{<!DOCTYPE html>
 <html lang="en">
@@ -8013,7 +7879,7 @@ $EXPLAIN_POST
 	  <span class="icon-bar"></span>
 	  <span class="icon-bar"></span>
 	</button>
-	<a data-placement="bottom" rel="tooltip" data-original-title="PostgreSQL Log Analyzer" href="" id="pgbadger-brand" class="navbar-brand">$pgbadger_logo $report_title</a>
+	<a data-placement="bottom" rel="tooltip" data-original-title="PostgreSQL Log Analyzer" href="" id="pgbadger-brand" class="navbar-brand">$pgbadger_logo $brand_title</a>
 	</div>
 	<div class="collapse navbar-collapse">
 	<ul class="nav navbar-nav" id="navigation">
@@ -14878,6 +14744,9 @@ sub dump_as_html
 
 	my $uri = shift;
 	my $curdb = shift;
+
+	# Graph identifiers must be unique in the page only
+	$graphid = 1;
 
 	# Dump the html header
 	&html_header($uri, $curdb);

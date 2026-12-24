@@ -66,6 +66,9 @@ Options:
                              csvlog format.
     -J | --Jobs number     : number of log files to parse in parallel. Process
                              one file at a time by default.
+                             In incremental mode -j and -J also set the number
+                             of reports built in parallel, each process needs
+                             the memory to load the data of its report.
     -l | --last-parsed file: allow incremental log parsing by registering the
                              last datetime and line parsed. Useful if you want
                              to watch errors since last run or if you want one
