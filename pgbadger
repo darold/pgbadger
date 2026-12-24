@@ -2122,7 +2122,6 @@ if ( !$incremental && ($#given_log_files >= 0) )
 		}
 	}
 
-	my $chld_running = 0;
 	# Do not fork a process to build a single report
 	my $nreports = scalar grep { $_ } keys %DBLIST;
 	foreach my $db (sort keys %DBLIST)
@@ -2134,22 +2133,22 @@ if ( !$incremental && ($#given_log_files >= 0) )
 		}
 		else
 		{
-			while ($chld_running >= $parallel_process)
+			while (scalar keys %RUNNING_PIDS >= $parallel_process)
 			{
-				$chld_running -= &reap_children();
+				&reap_children();
 			}
 			spawn sub
 			{
 				&gen_database_report($db);
 
 			};
-			$chld_running++;
 		}
 	}
 
+	# Wait for the end of all reports, the logger process is already terminated
 	if (!$nofork && $parallel_process > 1)
 	{
-		while (scalar keys %RUNNING_PIDS > $progress)
+		while (scalar keys %RUNNING_PIDS > 0)
 		{
 			&reap_children();
 		}
