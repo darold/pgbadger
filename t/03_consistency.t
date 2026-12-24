@@ -38,7 +38,7 @@ ok( $json_ref->{pgb_session_info}{chronos}{20180912}{16}{count} == 63943, "pgBou
 
 $ret = `ls -la $OUT | awk '{print \$5}'`;
 chomp($ret);
-ok( $ret == 167564, "Consistent pgbouncer reports $ret != 167564");
+ok( $ret == 165704, "Consistent pgbouncer reports $ret != 165704");
 
 `rm -f $OUT`;
 
