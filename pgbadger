@@ -39,6 +39,8 @@ use IO::File;
 use Benchmark;
 use File::Basename;
 use Storable qw(store_fd fd_retrieve);
+$Storable::recursion_limit = -1; 
+$Storable::recursion_limit_hash = -1;
 use Time::Local qw(timegm_nocheck timelocal_nocheck timegm timelocal);
 use POSIX qw(locale_h sys_wait_h _exit strftime);
 setlocale(LC_NUMERIC, '');
