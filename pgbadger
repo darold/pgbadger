@@ -3784,6 +3784,10 @@ sub init_stats_vars
 	%pgb_connection_info = ();
 	%database_info       = ();
 	%application_info    = ();
+	%user_info           = ();
+	%host_info           = ();
+	%prepare_info        = ();
+	%bind_info           = ();
 	%session_info	     = ();
 	%pgb_session_info    = ();
 	%conn_received       = ();
