@@ -16127,6 +16127,127 @@ sub reduce_seconds
 	$info->{second} = { $min => $second->{$min}, $max => $second->{$max} };
 }
 
+####
+# Keep only the top N samples of a query, samples are keyed by duration
+####
+sub limit_samples
+{
+	my $samples = shift;
+
+	return if (scalar keys %{$samples} <= $sample);
+
+	my @durations = sort {$b <=> $a} keys %{$samples};
+	delete @{$samples}{splice(@durations, $sample)};
+}
+
+####
+# Merge statistics of normalized queries loaded from a binary file ($src) into
+# the global ones ($dst). Used for normalyzed_info, prepare_info and bind_info.
+# Queries not already known are moved instead of being copied and each entry is
+# removed from the source once it has been merged, so that a query is never
+# stored twice in memory.
+####
+sub merge_query_info
+{
+	my ($dst, $src) = @_;
+
+	foreach my $curdb (keys %{$src})
+	{
+		my $src_db = $src->{$curdb};
+		my $dst_db = $dst->{$curdb} ||= {};
+
+		foreach my $stmt (keys %{$src_db})
+		{
+			my $s = delete $src_db->{$stmt};
+
+			if (!exists $dst_db->{$stmt})
+			{
+				$s->{count} += 0;
+				&limit_samples($s->{samples}) if (exists $s->{samples});
+				$dst_db->{$stmt} = $s;
+				next;
+			}
+
+			my $d = $dst_db->{$stmt};
+
+			if (exists $s->{samples})
+			{
+				foreach my $dt (keys %{$s->{samples}}) {
+					$d->{samples}{$dt} = $s->{samples}{$dt};
+				}
+				&limit_samples($d->{samples});
+			}
+
+			$d->{count} += $s->{count};
+			$d->{duration} += $s->{duration} if (defined $s->{duration});
+
+			# Set min / max duration for this query
+			$d->{min} = $s->{min} if (defined $s->{min} && (!defined $d->{min} || $d->{min} > $s->{min}));
+			$d->{max} = $s->{max} if (defined $s->{max} && (!defined $d->{max} || $d->{max} < $s->{max}));
+
+			foreach my $day (keys %{$s->{chronos}})
+			{
+				my $s_day = $s->{chronos}{$day};
+				my $d_day = $d->{chronos}{$day} ||= {};
+				foreach my $hour (keys %{$s_day})
+				{
+					# With one binary file per hour most of the hours are new
+					if (!exists $d_day->{$hour})
+					{
+						$d_day->{$hour} = $s_day->{$hour};
+						next;
+					}
+					my $s_hour = $s_day->{$hour};
+					my $d_hour = $d_day->{$hour};
+					$d_hour->{count} += $s_hour->{count};
+					$d_hour->{duration} += $s_hour->{duration} if (defined $s_hour->{duration});
+					foreach my $k ('min', 'min_duration')
+					{
+						next if (!exists $s_hour->{$k});
+						my $s_min = $s_hour->{$k};
+						my $d_min = $d_hour->{$k} ||= {};
+						foreach my $min (keys %{$s_min}) {
+							$d_min->{$min} += $s_min->{$min};
+						}
+					}
+				}
+			}
+
+			if (exists $s->{locks})
+			{
+				my ($sl, $dl) = ($s->{locks}, $d->{locks} ||= {});
+				$dl->{count} += $sl->{count};
+				$dl->{wait} += $sl->{wait};
+				$dl->{minwait} = $sl->{minwait} if (!exists $dl->{minwait} || $dl->{minwait} > $sl->{minwait});
+				$dl->{maxwait} = $sl->{maxwait} if (!exists $dl->{maxwait} || $dl->{maxwait} < $sl->{maxwait});
+			}
+
+			if (exists $s->{tempfiles})
+			{
+				my ($st, $dt) = ($s->{tempfiles}, $d->{tempfiles} ||= {});
+				$dt->{count} += $st->{count};
+				$dt->{size} += $st->{size};
+				$dt->{minsize} = $st->{minsize} if (!exists $dt->{minsize} || $dt->{minsize} > $st->{minsize});
+				$dt->{maxsize} = $st->{maxsize} if (!exists $dt->{maxsize} || $dt->{maxsize} < $st->{maxsize});
+			}
+
+			$d->{cancelled}{count} += $s->{cancelled}{count} if (exists $s->{cancelled});
+
+			foreach my $involved ('users', 'apps')
+			{
+				next if (!exists $s->{$involved});
+				my $s_inv = $s->{$involved};
+				my $d_inv = $d->{$involved} ||= {};
+				foreach my $u (keys %{$s_inv}) {
+					foreach my $k (keys %{$s_inv->{$u}}) {
+						$d_inv->{$u}{$k} += $s_inv->{$u}{$k};
+					}
+				}
+			}
+		}
+	}
+}
+
 sub load_stats
 {
 
@@ -16181,7 +16302,6 @@ sub load_stats
 	my $_nlines = $stats{nlines};
 	my $_first_log_timestamp = $stats{first_log_timestamp};
 	my $_last_log_timestamp = $stats{last_log_timestamp};
-	my @_log_files = @{$stats{log_files}};
 	my %_autovacuum_info = %{$stats{autovacuum_info}};
 	my %_autoanalyze_info = %{$stats{autoanalyze_info}};
 	my %_top_locked_info = %{$stats{top_locked_info}};
@@ -16263,11 +16383,19 @@ sub load_stats
 		# There is an entry per second of the log: only merge the counters
 		# that exist, setting the others to 0 increases the memory used
 		# and the size of the binary files a lot.
-		foreach my $k (keys %{$_overall_stat{$curdb}{peak}})
+		if (exists $_overall_stat{$curdb}{peak})
 		{
-			my $p = $_overall_stat{$curdb}{peak}{$k};
-			foreach my $c (keys %{$p}) {
-				$overall_stat{$curdb}{peak}{$k}{$c} += $p->{$c};
+			my $peak = $overall_stat{$curdb}{peak} ||= {};
+			while (my ($k, $p) = each %{$_overall_stat{$curdb}{peak}})
+			{
+				# Take the entry as is when this second is not known yet
+				if (!exists $peak->{$k}) {
+					$peak->{$k} = $p;
+					next;
+				}
+				foreach my $c (keys %{$p}) {
+					$peak->{$k}{$c} += $p->{$c};
+				}
 			}
 		}
 
@@ -16468,11 +16596,6 @@ sub load_stats
 	}
 
 	%_pgb_connection_info = ();
-
-	### log_files ###
-	foreach my $f (@_log_files) {
-		push(@log_files, $f) if (!grep(m#^\Q$f\E$#, @_log_files));
-	}
 
 	### error_info ###
 	foreach my $curdb (keys %_error_info)
@@ -16722,113 +16845,7 @@ sub load_stats
 	$nlines += $_nlines;
 
 	### normalyzed_info ###
-	foreach my $curdb (keys %_normalyzed_info)
-	{
-		foreach my $stmt (keys %{$_normalyzed_info{$curdb}})
-		{
-			if (exists $_normalyzed_info{$curdb}{$stmt}{samples})
-			{
-				foreach my $dt (keys %{$_normalyzed_info{$curdb}{$stmt}{samples}} )
-				{
-					foreach my $k (keys %{$_normalyzed_info{$curdb}{$stmt}{samples}{$dt}} ) {
-						$normalyzed_info{$curdb}{$stmt}{samples}{$dt}{$k} = $_normalyzed_info{$curdb}{$stmt}{samples}{$dt}{$k};
-					}
-				}
-
-				# Keep only the top N samples
-				my $i = 1;
-				foreach my $k (sort {$b <=> $a} keys %{$normalyzed_info{$curdb}{$stmt}{samples}})
-				{
-					if ($i > $sample) {
-						delete $normalyzed_info{$curdb}{$stmt}{samples}{$k};
-					}
-					$i++;
-				}
-			}
-
-			$normalyzed_info{$curdb}{$stmt}{count} += $_normalyzed_info{$curdb}{$stmt}{count};
-
-			# Set min / max duration for this query
-			if (defined $_normalyzed_info{$curdb}{$stmt}{min} && (!exists $normalyzed_info{$curdb}{$stmt}{min} || ($normalyzed_info{$curdb}{$stmt}{min} > $_normalyzed_info{$curdb}{$stmt}{min}))) {
-				$normalyzed_info{$curdb}{$stmt}{min} = $_normalyzed_info{$curdb}{$stmt}{min};
-			}
-			if (defined $_normalyzed_info{$curdb}{$stmt}{max} && (!exists $normalyzed_info{$curdb}{$stmt}{max} || ($normalyzed_info{$curdb}{$stmt}{max} < $_normalyzed_info{$curdb}{$stmt}{max}))) {
-				$normalyzed_info{$curdb}{$stmt}{max} = $_normalyzed_info{$curdb}{$stmt}{max};
-			}
-
-			foreach my $day (keys %{$_normalyzed_info{$curdb}{$stmt}{chronos}} )
-			{
-				foreach my $hour (keys %{$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}} )
-				{
-					$normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count} +=
-						$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count};
-					if (defined $_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration})
-					{
-						$normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration} +=
-							$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration};
-					}
-					foreach my $min (keys %{$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}} )
-					{
-						$normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min} +=
-							$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min};
-					}
-					if (exists $_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration})
-					{
-						foreach my $min (keys %{$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}} )
-						{
-							$normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min} +=
-								$_normalyzed_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min};
-						}
-					}
-				}
-			}
-
-			if (defined $_normalyzed_info{$curdb}{$stmt}{duration}) {
-				$normalyzed_info{$curdb}{$stmt}{duration} += $_normalyzed_info{$curdb}{$stmt}{duration};
-			}
-
-			if (exists $_normalyzed_info{$curdb}{$stmt}{locks})
-			{
-				$normalyzed_info{$curdb}{$stmt}{locks}{count} += $_normalyzed_info{$curdb}{$stmt}{locks}{count};
-				$normalyzed_info{$curdb}{$stmt}{locks}{wait} += $_normalyzed_info{$curdb}{$stmt}{locks}{wait};
-				if (!exists $normalyzed_info{$curdb}{$stmt}{locks}{minwait} || ($normalyzed_info{$curdb}{$stmt}{locks}{minwait} > $_normalyzed_info{$curdb}{$stmt}{locks}{minwait})) {
-					$normalyzed_info{$curdb}{$stmt}{locks}{minwait} = $_normalyzed_info{$curdb}{$stmt}{locks}{minwait};
-				}
-				if (!exists $normalyzed_info{$curdb}{$stmt}{locks}{maxwait} || ($normalyzed_info{$curdb}{$stmt}{locks}{maxwait} < $_normalyzed_info{$curdb}{$stmt}{locks}{maxwait})) {
-					$normalyzed_info{$curdb}{$stmt}{locks}{maxwait} = $_normalyzed_info{$curdb}{$stmt}{locks}{maxwait};
-				}
-			}
-
-			if (exists $_normalyzed_info{$curdb}{$stmt}{tempfiles})
-			{
-				$normalyzed_info{$curdb}{$stmt}{tempfiles}{count} += $_normalyzed_info{$curdb}{$stmt}{tempfiles}{count};
-				$normalyzed_info{$curdb}{$stmt}{tempfiles}{size} += $_normalyzed_info{$curdb}{$stmt}{tempfiles}{size};
-				if (!exists $normalyzed_info{$curdb}{$stmt}{tempfiles}{minsize} || ($normalyzed_info{$curdb}{$stmt}{tempfiles}{minsize} > $_normalyzed_info{$curdb}{$stmt}{tempfiles}{minsize})) {
-					$normalyzed_info{$curdb}{$stmt}{tempfiles}{minsize} = $_normalyzed_info{$curdb}{$stmt}{tempfiles}{minsize};
-				}
-				if (!exists $normalyzed_info{$curdb}{$stmt}{tempfiles}{maxsize} || ($normalyzed_info{$curdb}{$stmt}{tempfiles}{maxsize} < $_normalyzed_info{$curdb}{$stmt}{tempfiles}{maxsize})) {
-					$normalyzed_info{$curdb}{$stmt}{tempfiles}{maxsize} = $_normalyzed_info{$curdb}{$stmt}{tempfiles}{maxsize};
-				}
-			}
-
-			if (exists $_normalyzed_info{$curdb}{$stmt}{cancelled}) {
-				$normalyzed_info{$curdb}{$stmt}{cancelled}{count} += $_normalyzed_info{$curdb}{$stmt}{cancelled}{count};
-			}
-
-			foreach my $u (keys %{$_normalyzed_info{$curdb}{$stmt}{users}} )
-			{
-				foreach my $k (keys %{$_normalyzed_info{$curdb}{$stmt}{users}{$u}} ) {
-					$normalyzed_info{$curdb}{$stmt}{users}{$u}{$k} += $_normalyzed_info{$curdb}{$stmt}{users}{$u}{$k};
-				}
-			}
-			foreach my $u (keys %{$_normalyzed_info{$curdb}{$stmt}{apps}} )
-			{
-				foreach my $k (keys %{$_normalyzed_info{$curdb}{$stmt}{apps}{$u}} ) {
-					$normalyzed_info{$curdb}{$stmt}{apps}{$u}{$k} += $_normalyzed_info{$curdb}{$stmt}{apps}{$u}{$k};
-				}
-			}
-		}
-	}
+	&merge_query_info(\%normalyzed_info, \%_normalyzed_info);
 
 	%_normalyzed_info = ();
 
@@ -17077,203 +17094,12 @@ sub load_stats
 	%_autoanalyze_info = ();
 
 	### prepare_info ###
-	foreach my $curdb (keys %_prepare_info)
-	{
-		foreach my $stmt (keys %{$_prepare_info{$curdb}})
-		{
-			foreach my $dt (keys %{$_prepare_info{$curdb}{$stmt}{samples}} )
-			{
-				foreach my $k (keys %{$_prepare_info{$curdb}{$stmt}{samples}{$dt}} ) {
-					$prepare_info{$curdb}{$stmt}{samples}{$dt}{$k} = $_prepare_info{$curdb}{$stmt}{samples}{$dt}{$k};
-				}
-			}
-
-			# Keep only the top N samples
-			my $i = 1;
-			foreach my $k (sort {$b <=> $a} keys %{$prepare_info{$curdb}{$stmt}{samples}})
-			{
-				if ($i > $sample) {
-					delete $prepare_info{$curdb}{$stmt}{samples}{$k};
-				}
-				$i++;
-			}
-
-			$prepare_info{$curdb}{$stmt}{count} += $_prepare_info{$curdb}{$stmt}{count};
-
-			# Set min / max duration for this query
-			if (!exists $prepare_info{$curdb}{$stmt}{min} || ($prepare_info{$curdb}{$stmt}{min} > $_prepare_info{$curdb}{$stmt}{min})) {
-				$prepare_info{$curdb}{$stmt}{min} = $_prepare_info{$curdb}{$stmt}{min};
-			}
-			if (!exists $prepare_info{$curdb}{$stmt}{max} || ($prepare_info{$curdb}{$stmt}{max} < $_prepare_info{$curdb}{$stmt}{max})) {
-				$prepare_info{$curdb}{$stmt}{max} = $_prepare_info{$curdb}{$stmt}{max};
-			}
-
-			foreach my $day (keys %{$_prepare_info{$curdb}{$stmt}{chronos}} )
-			{
-				foreach my $hour (keys %{$_prepare_info{$curdb}{$stmt}{chronos}{$day}} )
-				{
-					$prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count} +=
-						$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count};
-					$prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration} +=
-						$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration};
-					foreach my $min (keys %{$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}} )
-					{
-						$prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min} +=
-							$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min};
-					}
-					foreach my $min (keys %{$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}} )
-					{
-						$prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min} +=
-							$_prepare_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min};
-					}
-				}
-			}
-
-			$prepare_info{$curdb}{$stmt}{duration} += $_prepare_info{$curdb}{$stmt}{duration};
-
-			if (exists $_prepare_info{$curdb}{$stmt}{locks})
-			{
-				$prepare_info{$curdb}{$stmt}{locks}{count} += $_prepare_info{$curdb}{$stmt}{locks}{count};
-				$prepare_info{$curdb}{$stmt}{locks}{wait} += $_prepare_info{$curdb}{$stmt}{locks}{wait};
-				if (!exists $prepare_info{$curdb}{$stmt}{locks}{minwait} || ($prepare_info{$curdb}{$stmt}{locks}{minwait} > $_prepare_info{$curdb}{$stmt}{locks}{minwait})) {
-					$prepare_info{$curdb}{$stmt}{locks}{minwait} = $_prepare_info{$curdb}{$stmt}{locks}{minwait};
-				}
-				if (!exists $prepare_info{$curdb}{$stmt}{locks}{maxwait} || ($prepare_info{$curdb}{$stmt}{locks}{maxwait} < $_prepare_info{$curdb}{$stmt}{locks}{maxwait})) {
-					$prepare_info{$curdb}{$stmt}{locks}{maxwait} = $_prepare_info{$curdb}{$stmt}{locks}{maxwait};
-				}
-			}
-
-			if (exists $_prepare_info{$curdb}{$stmt}{tempfiles})
-			{
-				$prepare_info{$curdb}{$stmt}{tempfiles}{count} += $_prepare_info{$curdb}{$stmt}{tempfiles}{count};
-				$prepare_info{$curdb}{$stmt}{tempfiles}{size} += $_prepare_info{$curdb}{$stmt}{tempfiles}{size};
-				if (!exists $prepare_info{$curdb}{$stmt}{tempfiles}{minsize} || ($prepare_info{$curdb}{$stmt}{tempfiles}{minsize} > $_prepare_info{$curdb}{$stmt}{tempfiles}{minsize})) {
-					$prepare_info{$curdb}{$stmt}{tempfiles}{minsize} = $_prepare_info{$curdb}{$stmt}{tempfiles}{minsize};
-				}
-				if (!exists $prepare_info{$curdb}{$stmt}{tempfiles}{maxsize} || ($prepare_info{$curdb}{$stmt}{tempfiles}{maxsize} < $_prepare_info{$curdb}{$stmt}{tempfiles}{maxsize})) {
-					$prepare_info{$curdb}{$stmt}{tempfiles}{maxsize} = $_prepare_info{$curdb}{$stmt}{tempfiles}{maxsize};
-				}
-			}
-
-			if (exists $_prepare_info{$curdb}{$stmt}{cancelled}) {
-				$prepare_info{$curdb}{$stmt}{cancelled}{count} += $_prepare_info{$curdb}{$stmt}{cancelled}{count};
-			}
-
-			foreach my $u (keys %{$_prepare_info{$curdb}{$stmt}{users}} )
-			{
-				foreach my $k (keys %{$_prepare_info{$curdb}{$stmt}{users}{$u}} ) {
-					$prepare_info{$curdb}{$stmt}{users}{$u}{$k} += $_prepare_info{$curdb}{$stmt}{users}{$u}{$k};
-				}
-			}
-			foreach my $u (keys %{$_prepare_info{$curdb}{$stmt}{apps}} )
-			{
-				foreach my $k (keys %{$_prepare_info{$curdb}{$stmt}{apps}{$u}} ) {
-					$prepare_info{$curdb}{$stmt}{apps}{$u}{$k} += $_prepare_info{$curdb}{$stmt}{apps}{$u}{$k};
-				}
-			}
-		}
-	}
+	&merge_query_info(\%prepare_info, \%_prepare_info);
 
 	%_prepare_info = ();
 
 	### bind_info ###
-	foreach my $curdb (keys %_bind_info)
-	{
-		foreach my $stmt (keys %{$_bind_info{$curdb}})
-		{
-
-			foreach my $dt (keys %{$_bind_info{$curdb}{$stmt}{samples}} )
-			{
-				foreach my $k (keys %{$_bind_info{$curdb}{$stmt}{samples}{$dt}} ) {
-					$bind_info{$curdb}{$stmt}{samples}{$dt}{$k} = $_bind_info{$curdb}{$stmt}{samples}{$dt}{$k};
-				}
-			}
-
-			# Keep only the top N samples
-			my $i = 1;
-			foreach my $k (sort {$b <=> $a} keys %{$bind_info{$curdb}{$stmt}{samples}})
-			{
-				if ($i > $sample) {
-					delete $bind_info{$curdb}{$stmt}{samples}{$k};
-				}
-				$i++;
-			}
-
-			$bind_info{$curdb}{$stmt}{count} += $_bind_info{$curdb}{$stmt}{count};
-
-			# Set min / max duration for this query
-			if (!exists $bind_info{$curdb}{$stmt}{min} || ($bind_info{$curdb}{$stmt}{min} > $_bind_info{$curdb}{$stmt}{min})) {
-				$bind_info{$curdb}{$stmt}{min} = $_bind_info{$curdb}{$stmt}{min};
-			}
-			if (!exists $bind_info{$curdb}{$stmt}{max} || ($bind_info{$curdb}{$stmt}{max} < $_bind_info{$curdb}{$stmt}{max})) {
-				$bind_info{$curdb}{$stmt}{max} = $_bind_info{$curdb}{$stmt}{max};
-			}
-
-			foreach my $day (keys %{$_bind_info{$curdb}{$stmt}{chronos}} )
-			{
-				foreach my $hour (keys %{$_bind_info{$curdb}{$stmt}{chronos}{$day}} )
-				{
-					$bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count} +=
-						$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{count};
-					$bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration} +=
-						$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{duration};
-					foreach my $min (keys %{$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}} )
-					{
-						$bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min} +=
-							$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min}{$min};
-					}
-					foreach my $min (keys %{$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}} )
-					{
-						$bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min} +=
-							$_bind_info{$curdb}{$stmt}{chronos}{$day}{$hour}{min_duration}{$min};
-					}
-				}
-			}
-
-			$bind_info{$curdb}{$stmt}{duration} += $_bind_info{$curdb}{$stmt}{duration};
-
-			if (exists $_bind_info{$curdb}{$stmt}{locks})
-			{
-				$bind_info{$curdb}{$stmt}{locks}{count} += $_bind_info{$curdb}{$stmt}{locks}{count};
-				$bind_info{$curdb}{$stmt}{locks}{wait} += $_bind_info{$curdb}{$stmt}{locks}{wait};
-				if (!exists $bind_info{$curdb}{$stmt}{locks}{minwait} || ($bind_info{$curdb}{$stmt}{locks}{minwait} > $_bind_info{$curdb}{$stmt}{locks}{minwait})) {
-					$bind_info{$curdb}{$stmt}{locks}{minwait} = $_bind_info{$curdb}{$stmt}{locks}{minwait};
-				}
-				if (!exists $bind_info{$curdb}{$stmt}{locks}{maxwait} || ($bind_info{$curdb}{$stmt}{locks}{maxwait} < $_bind_info{$curdb}{$stmt}{locks}{maxwait})) {
-					$bind_info{$curdb}{$stmt}{locks}{maxwait} = $_bind_info{$curdb}{$stmt}{locks}{maxwait};
-				}
-			}
-
-			if (exists $_bind_info{$curdb}{$stmt}{tempfiles})
-			{
-				$bind_info{$curdb}{$stmt}{tempfiles}{count} += $_bind_info{$curdb}{$stmt}{tempfiles}{count};
-				$bind_info{$curdb}{$stmt}{tempfiles}{size} += $_bind_info{$curdb}{$stmt}{tempfiles}{size};
-				if (!exists $bind_info{$curdb}{$stmt}{tempfiles}{minsize} || ($bind_info{$curdb}{$stmt}{tempfiles}{minsize} > $_bind_info{$curdb}{$stmt}{tempfiles}{minsize})) {
-					$bind_info{$curdb}{$stmt}{tempfiles}{minsize} = $_bind_info{$curdb}{$stmt}{tempfiles}{minsize};
-				}
-				if (!exists $bind_info{$curdb}{$stmt}{tempfiles}{maxsize} || ($bind_info{$curdb}{$stmt}{tempfiles}{maxsize} < $_bind_info{$curdb}{$stmt}{tempfiles}{maxsize})) {
-					$bind_info{$curdb}{$stmt}{tempfiles}{maxsize} = $_bind_info{$curdb}{$stmt}{tempfiles}{maxsize};
-				}
-			}
-
-			if (exists $_bind_info{$curdb}{$stmt}{cancelled}) {
-				$bind_info{$curdb}{$stmt}{cancelled}{count} += $_bind_info{$curdb}{$stmt}{cancelled}{count};
-			}
-
-			foreach my $u (keys %{$_bind_info{$curdb}{$stmt}{users}} )
-			{
-				foreach my $k (keys %{$_bind_info{$curdb}{$stmt}{users}{$u}} ) {
-					$bind_info{$curdb}{$stmt}{users}{$u}{$k} += $_bind_info{$curdb}{$stmt}{users}{$u}{$k};
-				}
-			}
-			foreach my $u (keys %{$_bind_info{$curdb}{$stmt}{apps}} )
-			{
-				foreach my $k (keys %{$_bind_info{$curdb}{$stmt}{apps}{$u}} ) {
-					$bind_info{$curdb}{$stmt}{apps}{$u}{$k} += $_bind_info{$curdb}{$stmt}{apps}{$u}{$k};
-				}
-			}
-		}
-	}
+	&merge_query_info(\%bind_info, \%_bind_info);
 
 	if (exists $overall_stat{nlines})
 	{
