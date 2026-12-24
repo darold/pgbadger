@@ -18134,8 +18134,6 @@ sub parse_query
 		{
 			$checkpoint_info{distance}    += $1;
 			$checkpoint_info{estimate}    += $2;
-			$overall_checkpoint{'peak'}{$cur_last_log_timestamp}{distance} += $1;
-			$overall_checkpoint{'peak'}{$cur_last_log_timestamp}{estimate} += $1;
 			if ($1 > $overall_checkpoint{distance}) {
 				$overall_checkpoint{distance} = $1;
 			}
