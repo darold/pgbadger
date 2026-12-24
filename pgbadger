@@ -5012,7 +5012,9 @@ sub process_file
 		}
 	}
 
-	&init_stats_vars() if ($tmpoutfile);
+	# In incremental mode data have been saved, do not add them to the ones of the
+	# next file when it is parsed by the same process (--no-fork and Windows).
+	&init_stats_vars() if ($tmpoutfile || $incremental);
 
 	return $getout;
 }
