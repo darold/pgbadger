@@ -2117,6 +2117,7 @@ if ( !$incremental && ($#given_log_files >= 0) )
 			%pgb_session_info = %{ $stats{pgb_session_info} } if (exists $stats{pgb_session_info});
 			%tempfile_info = %{ $stats{tempfile_info} } if (exists $stats{tempfile_info});
 			%logs_type = %{ $stats{logs_type} } if (exists $stats{logs_type});
+			%errors_code = %{ $stats{errors_code} } if (exists $stats{errors_code});
 			%lock_info = %{ $stats{lock_info} } if (exists $stats{lock_info});
 			%per_minute_info = %{ $stats{per_minute_info} } if (exists $stats{per_minute_info});
 			%pgb_per_minute_info = %{ $stats{pgb_per_minute_info} } if (exists $stats{pgb_per_minute_info});
@@ -6803,8 +6804,6 @@ sub set_top_sample
 sub set_top_error_sample
 {
 	my ($curdb, $q, $date, $real_error, $detail, $context, $statement, $hint, $db, $user, $app, $remote, $sqlstate, $queryid, $lfile) = @_;
-
-	$errors_code{$curdb}{$sqlstate}++ if ($sqlstate);
 
 	# Stop when we have our number of samples
 	if (!exists $error_info{$curdb}{$q}{date} || ($#{$error_info{$curdb}{$q}{date}}+1 < $sample))
@@ -16243,7 +16242,11 @@ sub load_stats
 	my %_tempfile_info = %{$stats{tempfile_info}};
 	my %_cancelled_info = %{$stats{cancelled_info}};
 	my %_logs_type = %{$stats{logs_type}};
-	my %_errors_code = %{$stats{errors_code}};
+	my %_errors_code = ();
+	%_errors_code = %{$stats{errors_code}} if (exists $stats{errors_code});
+	# Older binary files do not have the number of errors per code,
+	# in this case only the errors kept as samples can be counted.
+	my $count_errors_code = !exists $stats{errors_code};
 	my %_lock_info = %{$stats{lock_info}};
 	my %_per_minute_info = %{$stats{per_minute_info}};
 	my %_pgb_per_minute_info = %{$stats{pgb_per_minute_info}};
@@ -16564,6 +16567,8 @@ sub load_stats
 			}
 			for (my $i = 0; $i <= $#{$_error_info{$curdb}{$q}{date}}; $i++)
 			{
+				$errors_code{$curdb}{$_error_info{$curdb}{$q}{sqlstate}[$i]}++
+					if ($count_errors_code && $_error_info{$curdb}{$q}{sqlstate}[$i]);
 				&set_top_error_sample( $curdb, $q,
 										$_error_info{$curdb}{$q}{date}[$i],
 										$_error_info{$curdb}{$q}{error}[$i],
@@ -17097,6 +17102,7 @@ sub dump_as_binary
 		'pgb_session_info' => \%pgb_session_info,
 		'tempfile_info' => \%tempfile_info,
 		'logs_type' => \%logs_type,
+		'errors_code' => \%errors_code,
 		'lock_info' => \%lock_info,
 		'per_minute_info' => \%per_minute_info,
 		'pgb_per_minute_info' => \%pgb_per_minute_info,
@@ -18910,6 +18916,9 @@ sub store_queries
 		} else {
 			$per_minute_info{$ci->{cur_db}}{"$cur_day_str"}{"$cur_hour_str"}{$ci->{min}}{log_level}{$ci->{origloglevel}}++;
 		}
+
+		# Stores the number of errors per code
+		$errors_code{$ci->{cur_db}}{$ci->{sqlstate}}++ if ($ci->{sqlstate});
 
 		# Stores normalized query samples
 		if ($sample > 0)
