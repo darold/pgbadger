@@ -6667,9 +6667,10 @@ sub is_out_of_top
 
 # Return the key of a hash of per-second statistics with the highest value
 # for the given counter, as a list of one element or an empty list if the hash
-# is empty. This replaces a full sort of the hash keys to get its first element,
-# in case of equality the first key found in the hash order is returned, like
-# the stable sort did.
+# is empty. This replaces a full sort of the hash keys to get its first element.
+# In case of equality the smallest key, the first date, is returned so that the
+# result does not depend on the order of the keys of the hash: a report built
+# from statistics loaded from a binary file must be the same.
 sub get_peak_key
 {
 	my ($h, $counter) = @_;
@@ -6679,7 +6680,9 @@ sub get_peak_key
 	foreach my $k (keys %{$h})
 	{
 		my $v = $h->{$k}{$counter} || 0;
-		if (!defined $peak_key || $v > $peak_val) {
+		# With the same value keep the first date, otherwise the date of
+		# the peak depends on the order of the keys of the hash
+		if (!defined $peak_key || $v > $peak_val || ($v == $peak_val && $k lt $peak_key)) {
 			$peak_key = $k;
 			$peak_val = $v;
 		}
