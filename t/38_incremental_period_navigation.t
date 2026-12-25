@@ -66,6 +66,12 @@ write_log($log2, '2025-01-05');
 is(run($out, $log2), 0, 'incremental reports of a new day');
 is(slurp("$out/pgbadger_reports.js"), "var pgbadger_days = ['2025/01/01','2025/01/02','2025/01/04','2025/01/05'];\nvar pgbadger_weeks = ['2025/week-01','2025/week-02'];\n", 'list of the days updated');
 
+# A daily report rebuilt with --day-report has the day links too
+unlink("$out/2025/01/04/index.html");
+is(system($^X, $pgbadger, '-q', '-O', $out, '--pid-dir', $dir, '--day-report', '2025-01-04'), 0, 'daily report built with --day-report');
+like(slurp("$out/2025/01/04/index.html"), qr{src="\.\./\.\./\.\./pgbadger_reports\.js".*var cur = '2025/01/04';}s, 'report built with --day-report has the day links');
+like(slurp("$out/pgbadger_reports.js"), qr{^var pgbadger_days = \[[^\]]*'2025/01/04'}, 'day of the report built with --day-report is in the list');
+
 # Per database reports
 my $outE = "$dir/outE";
 is(run($outE, $log, '-E'), 0, 'incremental reports per database');
