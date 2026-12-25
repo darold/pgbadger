@@ -81,11 +81,11 @@ is(system($^X, $pgbadger, '-q', '--pid-dir', $dir, '--prefix', $PREFIX, '-o', $s
 unlike(slurp($single), qr{pgbadger_reports}, 'no links outside of incremental mode');
 
 # With ISO week numbers the last days of December can be in week 01 of the
-# next year, stored into YYYY/week-01: the weeks are listed following their days
+# next year, stored into the directory of the next year
 my $log3 = "$dir/iso.log";
 write_log($log3, '2024-12-23', '2024-12-31', '2025-01-07');
 my $outI = "$dir/outI";
 is(run($outI, $log3, '--iso-week-number'), 0, 'incremental reports with ISO week numbers');
-like(slurp("$outI/pgbadger_reports.js"), qr{\nvar pgbadger_weeks = \['2024/week-52','2024/week-01','2025/week-02'\];\n}, 'weeks listed in chronological order');
+like(slurp("$outI/pgbadger_reports.js"), qr{\nvar pgbadger_weeks = \['2024/week-52','2025/week-01','2025/week-02'\];\n}, 'weeks listed in chronological order');
 
 done_testing();

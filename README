@@ -752,6 +752,13 @@ INCREMENTAL REPORTS
     The main index file will show a dropdown menu per week with a link to
     each week report and links to daily reports of each week.
 
+    Weeks always have seven days and start on Sunday, or on Monday with
+    option --start-monday or --iso-week-number. Week 01 is the week of the
+    1st of January, or of the 4th of January with ISO week numbers, so the
+    last days of December can be in week 01 of the next year and the first
+    days of January in the last week of the previous year. The report of a
+    week is stored into directory YEAR/week-NN of the year of the week.
+
     Each daily report has links at the end of its menu to the reports of the
     previous and next days having a report, and each weekly report to the
     reports of the previous and next weeks. The list of these days and weeks

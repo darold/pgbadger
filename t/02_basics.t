@@ -31,7 +31,7 @@ ok( $? == 0 && $ret > 0, "From binary to JSON");
 `mkdir t/test_incr/`;
 $ret = `perl pgbadger -q -O t/test_incr -I --extra-files $LOG`;
 ok( $? == 0 && -e "t/test_incr/2017/09/06/index.html"
-	&& -e "t/test_incr/2017/week-37/index.html", "Incremental mode report");
+	&& -e "t/test_incr/2017/week-36/index.html", "Incremental mode report");
 $ret = `grep 'src="../../../.*/bootstrap.min.js"' t/test_incr/2017/09/06/index.html`;
 ok( $? == 0 && substr($ret, 32, 14) eq 'src="../../../', "Ressources files in incremental mode");
 
@@ -98,10 +98,11 @@ else
 
 my $incr_outdir = "/tmp/pgbadger_data_tmp";
 mkdir($incr_outdir);
-$ret = `perl pgbadger -q --iso-week-number -X -I -O $incr_outdir -f csv $WEEKDAYLOG && ls $incr_outdir/2021/ | grep -E '(week-27|week-53)' | wc -l`;
+# 2021-01-01 to 2021-01-03 are in ISO week 53 of 2020
+$ret = `perl pgbadger -q --iso-week-number -X -I -O $incr_outdir -f csv $WEEKDAYLOG && ls -d $incr_outdir/2020/week-53 $incr_outdir/2021/week-01 $incr_outdir/2021/week-27 | wc -l`;
 chomp($ret);
 
-ok( $? == 0 && $ret eq '2');
+ok( $? == 0 && $ret eq '3', "ISO weeks at the beginning of the year");
 # Remove files generated during the tests
 `rm -f out.html`;
 `rm -r $JSON`;

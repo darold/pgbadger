@@ -1512,35 +1512,13 @@ if ( scalar(@all_outdir) && ($saved_last_line{datetime} || $pgb_saved_last_line{
 		if (($saved_last_line{datetime} =~ /^(\d+)\-(\d+)\-(\d+) /) ||
 					($pgb_saved_last_line{datetime} =~ /^(\d+)\-(\d+)\-(\d+) /))
 		{
-			# Search the current week following the last parse date
-			my $limit_yw_bin = $1;
-			my $limit_yw_html = $1;
-			my $wn = &get_week_number($1, $2, $3);
-			# BIN: Case of year overlap
-			if (($wn - $retention_bin) < 1)
-			{
-				# Rewind to previous year
-				$limit_yw_bin--;
-				# Get number of last week of previous year, can be 52 or 53
-				my $prevwn = &get_week_number($limit_yw_bin, 12, 31);
-				# Add week number including retention_bin to the previous year
-				$limit_yw_bin .= sprintf("%02d", $prevwn - abs($wn - $retention_bin));
-			} else {
-				$limit_yw_bin .= sprintf("%02d", $wn - $retention_bin);
-			}
+			# Search the current week following the last parse date, the
+			# limits are the year and number of the week $retention_bin
+			# and $retention_html weeks before the current week
+			my $cur_week_start = &week_start_day(&epoch_day($1, $2, $3));
+			my $limit_yw_bin = join('', &get_week_id(split(/-/, &epoch_day_date($cur_week_start - 7 * $retention_bin))));
+			my $limit_yw_html = join('', &get_week_id(split(/-/, &epoch_day_date($cur_week_start - 7 * $retention_html))));
 			&logmsg('DEBUG', "BIN Retention cleanup: YearWeek Limit computation - YearWeek=<$limit_yw_bin> - This will help later removal");
-			# HTML: Case of year overlap
-			if (($wn - $retention_html) < 1)
-			{
-				# Rewind to previous year
-				$limit_yw_html--;
-				# Get number of last week of previous year, can be 52 or 53
-				my $prevwn = &get_week_number($limit_yw_html, 12, 31);
-				# Add week number including retention_html to the previous year
-				$limit_yw_html .= sprintf("%02d", $prevwn - abs($wn - $retention_html));
-			} else {
-				$limit_yw_html .= sprintf("%02d", $wn - $retention_html);
-			}
 			&logmsg('DEBUG', "HTML Retention cleanup: YearWeek Limit computation - YearWeek=<$limit_yw_html> - This will help later removal");
 
 			my @dyears = ();
@@ -3202,15 +3180,18 @@ sub build_incremental_reports
 		# Set the path to binary files
 		$bpath =~ s/\-/\//g;
 
-		# Get the week number following the date
+		# Get the week of the date, a week is identified by its year and
+		# its number, see get_week_id()
 		$incr_date =~ /^(\d+)-(\d+)\-(\d+)$/;
-		my $wn = &get_week_number($1, $2, $3);
-		if (!$noweekreport)
+		my ($wy, $wn) = &get_week_id($1, $2, $3);
+		if (!$noweekreport && $wy)
 		{
-			if ($rebuild || !exists $weeks_directories{$wn})
+			my $wdir = "$wy/week-$wn";
+			if ($rebuild || !exists $weeks_directories{$wdir})
 			{
-				$weeks_directories{$wn}{dir} = "$1-$2";
-				$weeks_directories{$wn}{prefix} = $binpath if ($binpath);
+				$weeks_directories{$wdir}{year} = $wy;
+				$weeks_directories{$wdir}{week} = $wn;
+				$weeks_directories{$wdir}{prefix} = $binpath if ($binpath);
 			}
 		}
 
@@ -3222,20 +3203,12 @@ sub build_incremental_reports
 	}
 
 	# Build a report per week
-	foreach my $wn (sort { $a <=> $b } keys %weeks_directories)
+	foreach my $wdir (sort keys %weeks_directories)
 	{
 		# Get all days of the current week
-		my $getwnb = $wn;
-		$getwnb-- if (!$iso_week_number);
-		my @wdays = &get_wdays_per_month($getwnb, $weeks_directories{$wn}{dir});
-		my $binpath = $weeks_directories{$wn}{prefix} || $outdir;
-		my $wdir = '';
-
-		foreach my $day (@wdays)
-		{
-			$incr_date = $day;
-			$wdir = "$1/week-$wn" if ($day =~ /^(\d+)\-(\d+)\-(\d+)$/);
-		}
+		my @wdays = &get_week_days($weeks_directories{$wdir}{year}, $weeks_directories{$wdir}{week});
+		my $binpath = $weeks_directories{$wdir}{prefix} || $outdir;
+		$incr_date = $wdays[-1];
 
 		&build_period_report('weekly', $wdir, '../..', $binpath, @wdays);
 	}
@@ -8246,27 +8219,9 @@ sub write_reports_list
 		}
 	}
 
-	# The directory of a week is named after the year of its days and the week
-	# number, with ISO week numbers the last days of December can be in week 01
-	# (YYYY/week-01): order the weeks following the first day they contain,
-	# or an estimate of this day when there is no daily report for this week.
-	my %week_first = ();
-	foreach my $d (@days)
-	{
-		my ($y, $m, $dd) = split('/', $d);
-		my $wn = &get_week_number($y, $m, $dd);
-		next if ($wn < 0);
-		my $w = "$y/week-$wn";
-		$week_first{$w} = $d if (!exists $week_first{$w} || $d lt $week_first{$w});
-	}
-	foreach my $w (@weeks)
-	{
-		next if (exists $week_first{$w});
-		my ($y, $n) = $w =~ m#^(\d+)/week-(\d+)$#;
-		$n = 1 if ($n < 1);
-		$week_first{$w} = POSIX::strftime("%Y/%m/%d", 0, 0, 0, 1 + 7 * ($n - 1), 0, $y - 1900);
-	}
-	@weeks = sort { $week_first{$a} cmp $week_first{$b} || $a cmp $b } @weeks;
+	# The directory of a week is named after its year and its number, see
+	# get_week_id(), the alphabetical order is the chronological order
+	@weeks = sort @weeks;
 	@days = sort @days;
 
 	my $out = new IO::File ">$dir/$REPORTS_LIST_FILE";
@@ -21279,38 +21234,82 @@ sub split_logfile
 	return @chunks;
 }
 
-# Return the week number of the year for a given date
-sub get_week_number
+####
+# Weeks of the incremental reports. A week always has 7 days and starts on
+# Sunday, or on Monday with --start-monday or --iso-week-number. It is
+# identified by a year and a number, its report is stored into directory
+# YEAR/week-NN:
+#   - with --iso-week-number this is the ISO 8601 week: week 01 is the week
+#     with the 4th of January, the year is the year of its Thursday;
+#   - otherwise week 01 is the week with the 1st of January, the year is the
+#     year of its last day.
+# So the last days of December can be in week 01 of the next year and the
+# first days of January in the last week of the previous year: the weeks of
+# two years never share a directory and the number of a week is never more
+# than 53.
+####
+
+# Day number since the epoch of a date
+sub epoch_day
 {
 	my ($year, $month, $day) = @_;
 
-#       %U     The week number of the current year as a decimal number, range 00 to 53, starting with the first
-#	      Sunday as the first day of week 01.
-#       %V     The ISO 8601 week number (see NOTES) of the current year as a decimal number, range 01 to 53,
-#	      where week 1 is the first week that has at least 4 days in the new year.
-#       %W     The week number of the current year as a decimal number, range 00 to 53, starting with the first
-#	      Monday as the first day of week 01.
+	return int(timegm(0, 0, 12, $day, $month - 1, $year) / 86400);
+}
+
+# Date (YYYY-MM-DD) of a day number since the epoch
+sub epoch_day_date
+{
+	my $n = shift;
+
+	return strftime("%Y-%m-%d", gmtime($n * 86400 + 43200));
+}
+
+# Day number since the epoch of the first day of the week of a day number
+sub week_start_day
+{
+	my $n = shift;
+
+	# 1970-01-01 (day 0) is a Thursday, Sunday is 0
+	my $wday = ($n + 4) % 7;
+	my $first = ($week_start_monday || $iso_week_number) ? 1 : 0;
+
+	return $n - (($wday - $first + 7) % 7);
+}
+
+# Day number since the epoch of the first day of week 01 of a year
+sub first_week_start_day
+{
+	my $year = shift;
+
+	return &week_start_day(&epoch_day($year, 1, ($iso_week_number) ? 4 : 1));
+}
+
+# Return the year and the number (two digits) of the week of a day, or an
+# empty list when the date is not valid
+sub get_week_id
+{
+	my ($year, $month, $day) = @_;
 
 	# Check if the date is valid first
 	my $datefmt = POSIX::strftime("%Y-%m-%d", 1, 1, 1, $day, $month - 1, $year - 1900);
-	if ($datefmt ne "$year-$month-$day") {
-		return -1;
-	}
-	my $weekNumber = '';
-	if (!$iso_week_number)
-	{
-		if (!$week_start_monday) {
-			$weekNumber = POSIX::strftime("%U", 1, 1, 1, $day, $month - 1, $year - 1900);
-		} else {
-			$weekNumber = POSIX::strftime("%W", 1, 1, 1, $day, $month - 1, $year - 1900);
-		}
-	}
-	else
-	{
-		$weekNumber = POSIX::strftime("%V", 1, 1, 1, $day, $month - 1, $year - 1900);
-	}
+	return () if ($datefmt ne sprintf("%04d-%02d-%02d", $year, $month, $day));
 
-	return sprintf("%02d", (!$iso_week_number) ? $weekNumber+1 : $weekNumber);
+	my $start = &week_start_day(&epoch_day($year, $month, $day));
+	# Year of the Thursday of an ISO week, of the last day of the week otherwise
+	my $wyear = substr(&epoch_day_date($start + (($iso_week_number) ? 3 : 6)), 0, 4);
+
+	return ($wyear, sprintf("%02d", 1 + ($start - &first_week_start_day($wyear)) / 7));
+}
+
+# Return the 7 days (YYYY-MM-DD) of a week
+sub get_week_days
+{
+	my ($wyear, $wn) = @_;
+
+	my $start = &first_week_start_day($wyear) + 7 * ($wn - 1);
+
+	return map { &epoch_day_date($start + $_) } (0 .. 6);
 }
 
 # Returns day number of the week of a given days
@@ -21331,76 +21330,6 @@ sub get_day_of_week
 	}
 
 	return $weekDay;
-}
-
-# Returns all days following the week number
-sub get_wdays_per_month
-{
-	my $wn = shift;
-	my ($year, $month) = split(/\-/, shift);
-	my @months = ();
-	my @retdays = ();
-
-	$month ||= '01';
-	push(@months, "$year$month");
-	my $start_month = $month;
-	if ($month eq '01') {
-		unshift(@months, ($year - 1) . "12");
-	} else {
-		unshift(@months, $year . sprintf("%02d", $month - 1));
-	}
-	if ($month == 12) {
-		push(@months, ($year+1) . "01");
-	} else {
-		push(@months, $year . sprintf("%02d", $month + 1));
-	}
-
-	foreach my $d (@months)
-	{
-		$d =~ /^(\d{4})(\d{2})$/;
-		my $y = $1;
-		my $m = $2;
-		foreach my $day ("01" .. "31")
-		{
-			# Check if the date is valid first
-			my $datefmt = POSIX::strftime("%Y-%m-%d", 1, 1, 1, $day, $m - 1, $y - 1900);
-			if ($datefmt ne "$y-$m-$day") {
-				next;
-			}
-			my $weekNumber = '';
-			if (!$iso_week_number)
-			{
-				if (!$week_start_monday) {
-					$weekNumber = POSIX::strftime("%U", 1, 1, 1, $day, $m - 1, $y - 1900);
-				} else {
-					$weekNumber = POSIX::strftime("%W", 1, 1, 1, $day, $m - 1, $y - 1900);
-				}
-			}
-			else
-			{
-				$weekNumber = POSIX::strftime("%V", 1, 1, 1, $day, $m - 1, $y - 1900);
-			}
-			if (!$iso_week_number)
-			{
-				if ( ($weekNumber == $wn) || ( ($weekNumber eq '00') && (($wn == 1) || ($wn >= 52)) ) )
-				{
-					push(@retdays, "$year-$m-$day");
-					return @retdays if ($#retdays == 6);
-				}
-			}
-			else
-			{
-				if ( ($weekNumber == $wn) || ( ($weekNumber eq '01') && (($wn == 1) || ($wn >= 53)) ) )
-				{
-					push(@retdays, "$year-$m-$day");
-					return @retdays if ($#retdays == 6);
-				}
-			}
-			next if ($weekNumber > $wn);
-		}
-	}
-
-	return @retdays;
 }
 
 sub IsLeapYear
@@ -21432,6 +21361,7 @@ sub get_calendar
 	my @currow = ('','','','','','','');
 	my $wd = 0;
 	my $wn = 0;
+	my $wy = $year;
 	my $week = '';
 	my $dest_dir = $html_outdir || $outdir;
 	my $tmp_dir = "$dest_dir/$curdb";
@@ -21441,8 +21371,9 @@ sub get_calendar
 		last if (($d == 30) && ($month eq '02'));
 		last if (($d == 29) && ($month eq '02') && !&IsLeapYear($year));
 		$wd = &get_day_of_week($year,$month,$d);
-		$wn =  &get_week_number($year,$month,$d);
-		next if ($wn == -1);
+		# The week can be in another year, see get_week_id()
+		($wy, $wn) = &get_week_id($year,$month,$d);
+		next if (!$wy);
 		if ( !-e "$tmp_dir/$year/$month/$d/index.html" ) {
 			$currow[$wd] = "<td>$d</td>";
 		} else {
@@ -21450,8 +21381,8 @@ sub get_calendar
 		}
 		if ($wd == 6) {
 			$week = sprintf("%02d", $wn);
-			if (-e "$tmp_dir/$year/week-$week/index.html") {
-				$week = "<th><a href=\"$year/week-$week/index.html\" target=\"new\">$week</a>&nbsp;</th>";
+			if (-e "$tmp_dir/$wy/week-$week/index.html") {
+				$week = "<th><a href=\"$wy/week-$week/index.html\" target=\"new\">$week</a>&nbsp;</th>";
 			} else {
 				$week = "<th>$week</th>";
 			}
@@ -21464,8 +21395,8 @@ sub get_calendar
 	}
 	if ( ($wd != 6) || ($currow[0] ne '') ) {
 		$week = sprintf("%02d", $wn);
-		if (-e "$tmp_dir/$year/week-$week/index.html") {
-			$week = "<th><a href=\"$year/week-$week/index.html\" target=\"new\">$week</a>&nbsp;</th>";
+		if (-e "$tmp_dir/$wy/week-$week/index.html") {
+			$week = "<th><a href=\"$wy/week-$week/index.html\" target=\"new\">$week</a>&nbsp;</th>";
 		} else {
 			$week = "<th>$week</th>";
 		}
