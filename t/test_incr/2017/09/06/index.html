@@ -1,0 +1,2204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>pgBadger :: PostgreSQL Log Analyzer</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Expires" content="Fri Dec 25 07:56:24 2026">
+<meta http-equiv="Generator" content="pgBadger v13.4">
+<meta http-equiv="Date" content="Fri Dec 25 07:56:24 2026">
+<link rel="shortcut icon" href="data:image/x-icon;base64,
+AAABAAEAIyMQAAEABAA8BAAAFgAAACgAAAAjAAAARgAAAAEABAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAgAAGRsZACgqKQA2OTcASEpJAFpdWwBoa2kAeHt5AImMigCeoZ8AsLOxAMTHxQDR1NIA
+5enmAPv+/AAAAAAA///////////////////////wAAD///////////H///////////AAAP//////
+//9Fq7Yv////////8AAA////////8V7u7qD////////wAAD///////8B7qWN5AL///////AAAP//
+///y8Avrc3rtMCH/////8AAA/////xABvbAAAJ6kAA/////wAAD////wAG5tQAAADp6RAP////AA
+AP//MQBd7C2lRESOWe5xAD//8AAA//8APO7iC+7e7u4A3uxwBf/wAAD/9Aju7iAAvu7u0QAN7ukA
+7/AAAP/wCe7kAAAF7ugAAAHO6xD/8AAA//AK7CAAAAHO1AAAABnrEP/wAAD/8ArAAAAAAc7kAAAA
+AIwQ//AAAP/wCjAAAAAC3uQAAAAAHBCf8AAA//AIEBVnIATu5gAXZhAFEP/wAAD/8AIAqxdwBu7p
+AFoX0QIQ//AAAP/wAAPsBCAL7u4QBwfmAAD/8AAA//AAA8owAC7u7lAAKbYAAJ/wAAD/8AAAAAAA
+fu7uwAAAAAAA//AAAP/wAAAAAADu7u7jAAAAAAD/8AAA//AAAAAABe7u7uoAAAAAAP/wAAD/8AAA
+AAAL7u7u7QAAAAAAn/AAAP/wAAAAAB3u7u7uYAAAAAD/8AAA//MAAAAATu7u7u6QAAAAAP/wAAD/
+/wAAAAAM7u7u7TAAAAAD//AAAP//IQAAAAKu7u7UAAAAAB//8AAA////IAAAAAju7BAAAAAP///w
+AAD////2AAA1je7ulUAAA/////AAAP/////xEAnO7u7pIAH/////8AAA//////9CABju6iACP///
+///wAAD////////wAAggAP////////AAAP////////8wAAA/////////8AAA///////////w////
+///////wAAD///////////////////////AAAP/////gAAAA//+//+AAAAD//Af/4AAAAP/4A//g
+AAAA//AA/+AAAAD/oAA/4AAAAP8AAB/gAAAA/gAAD+AAAADwAAAB4AAAAPAAAADgAAAA4AAAAGAA
+AADgAAAA4AAAAOAAAADgAAAA4AAAAOAAAADgAAAAYAAAAOAAAADgAAAA4AAAAOAAAADgAAAA4AAA
+AOAAAABgAAAA4AAAAOAAAADgAAAA4AAAAOAAAADgAAAA4AAAAGAAAADgAAAA4AAAAOAAAADgAAAA
+8AAAAOAAAADwAAAB4AAAAPwAAAfgAAAA/gAAD+AAAAD/gAA/4AAAAP/AAH/gAAAA//gD/+AAAAD/
+/Af/4AAAAP//v//gAAAA/////+AAAAA
+" />
+<link href="../../../13/jquery.jqplot.min.css" rel="stylesheet">
+ <script type="text/javascript" src="../../../13/jquery.min.js"></script>
+ <script type="text/javascript" src="../../../13/jquery.jqplot.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.pieRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.barRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.dateAxisRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.canvasTextRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.categoryAxisRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.canvasAxisTickRenderer.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.highlighter.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.highlighter.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.cursor.min.js"></script>
+ <script type="text/javascript" src="../../../13/jqplot.pointLabels.min.js"></script>
+ <script type="text/javascript" src="../../../13/bean.min.js"></script>
+ <script type="text/javascript" src="../../../13/underscore.min.js"></script>
+ <link href="../../../13/bootstrap.min.css" rel="stylesheet">
+ <link href="../../../13/fontawesome.min.css" rel="stylesheet">
+ <script type="text/javascript" src="../../../13/bootstrap.min.js"></script>
+ <script type="text/javascript" src="../../../13/pgbadger_slide.min.js"></script>
+ <link href="../../../13/pgbadger.min.css" rel="stylesheet">
+ <script type="text/javascript" src="../../../13/pgbadger.min.js"></script>
+
+</head>
+<body>
+<form method="POST" target="explain" action="https://explain.depesz.com/"><input type="hidden" name="is_public" value="0"><input type="hidden" name="is_anon" value="0"><input type="hidden" name="plan" value=""></form>
+<div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="container-fluid">
+	<div class="navbar-header">
+	<button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
+	  <span class="icon-bar"></span>
+	  <span class="icon-bar"></span>
+	  <span class="icon-bar"></span>
+	</button>
+	<a data-placement="bottom" rel="tooltip" data-original-title="PostgreSQL Log Analyzer" href="" id="pgbadger-brand" class="navbar-brand"><img src="data:image/png;base64,
+iVBORw0KGgoAAAANSUhEUgAAACMAAAAjCAYAAAAe2bNZAAAAAXNSR0IArs4c6QAAAAZiS0dEAP8A
+/wD/oL2nkwAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB94ICA0KBOR+CxEAAAaZSURBVFjD
+vVhdTFNbFv76B0WwNkIlMq0ElMSmhTCNKCigQIaQSEXFS1DxP0E04UUFiRoYnAxqfPDBPzBEQgAJ
+kmu8IwESjZkhAZQgiPFFRo2ZBIXgAA20YCvnm4e556S9tPx49a7kpHvvtffa31nnW2uvXeAHyYUL
+F5a8Rr7UBbdu3ZLaJSUlfw4ODj4WEBBQoNPpjm/btu0voq6npwc/VA4dOgQAIKmMj48vCwoKGlUo
+FARAmUxGf39/W1JSUndXV9dy/BFSXFycqtFoJgEQANVqNSsqKmg2mymOKZVKV0pKytnvuvG+ffuk
+9o4dO+KMRuPPMpmMAKjX61leXk53efDgAWNjYwlAAMC1a9f+Jy4uLqm1tdX/dwE5ceIEAKCmpibC
+YDDc0ev1AgAGBgby+vXrfP/+vUAvYrfbhXv37jE6OloAQJ1OR51O98v58+czRNuCICwOxMaNG6V2
+fn7+nWXLlv1X9IZCoRA2bNjAvXv3ChcvXuTw8PAcMFVVVczLy2NqaioDAgKkTxcQEDCTnJz8r6VG
+i9xkMpljYmIcoiHR7e6PWq1mZWWlB5APHz5Qr9fzt3PdbWg0Gubk5Oy7evWqCgCGh4fngqioqAAA
+REdH/02r1foEAYBRUVFsb28nSQqC4PE7Pj7OlJQUn2DEF9Hr9Y0kFT69Ul1dnSaGqi8gANjf3+8B
+QBSxPzo6yk2bNvnykGTbYrH8AwCOHz8+F4zFYpnPAAFw586dtNvtXEhu3769oK3/pyyqvWbgvr6+
+BTnV3d0Nh8PhU08SLpcLr1+/XhRH6+rqIr/5OBgZGcHg4KBPvUwmw8jICG7evLkoezKZTPbNYADg
+xo0b8+p7e3u/S9LlYh9vIhJ4MdwTn7q6OtPv8gwAFBUVSRxx/0SDg4OL4t6SS4j4+Hj09/ejtbUV
+W7Zs8dA9fPhwDnEBoLS01GN83bp1qK+vx4sXL6Qj5pvAyOVyxMbGIiQkBJ2dncjOzobRaISYObu6
+uiDyT/zt6OgAACiVSpSUlODt27d48+YNLBaLNEehUEAuly8MJigoCJGRkZDJZOjr60NbWxsmJiZg
+MBgQHh6OrKwsAMDU1BRqamo81jY0NGBsbAwAsH//fmzevBkGgwEOhwM2mw3379+XvKXT6RYG43K5
+cOrUKWi1WszMzCAvLw/Nzc3IyMhAcHAwmpubPcJ8enpa6j99+hRfvnwBALS3t6OrqwuZmZlwuVww
+m834/PkzVCoVEhMToVarF44mlUrFx48fMyEhwYP1fn5+lMvlHmOxsbEcGhoiSc7MzHDXrl1zosXf
+39+jv2rVKr569YqrV69eXDRNTU2htrYWfn5+0pjT6ZxThwwNDWFiYkLSe8vMoqdEXhUXF0OlUnlE
+4bxgvn79iqioKAwMDMBsNvt0o0qlglKplMjubQNRwsLCUF1djdOnT8PhcMAt8frOwO5vv379enR2
+diIjI8PrBmlpaQgPDwcABAYGYuvWrV7nhYaG4tGjRzh69KjEy9nZWdFzX7wu2r59uwCAZWVlnJ2d
+9ciukZGRHt++o6PDaxa22WwMDg72mDs+Pu4xp76+Xiol3E9tD7l8+bJGo9EQAFNTU4WXL196gDIa
+jQTAZ8+eSWPT09O02+2cnp6W5k5NTVGpVFKhUEgEJ8l3797xzJkzwq8lLI8cOdL4ax3lCSQ/Px8A
+kJycnC9eReRyuXD48GF+/PiRJDkwMMCIiAiOjY2xra2NOTk5zMrKYmZmJrOyspiTk8NLly6RJI8d
+O8aqqiqSpNPp5Llz5ygW9StWrGBMTMx1AMjNzcW89YjVav2T1Wr9p+jmoKAg4eTJkyTJwsJC2mw2
+pqWlzXuI3r17lyRZW1vLsLAwwa26s5tMJnNlZaVsSXfk0tLSpJCQkA9yufwrAIaEhAg9PT389OmT
+8Pz5c1+nMJ1Op9Da2sr09HRBvG0uX758fPfu3edF2wkJCYs/QcvLy6W20Wj868qVK1+KG3Z3dwsk
+2dvby7NnzzIxMZFFRUVsamoiSWF0dFQqI8LDw4U1a9bcaWhoiACAPXv2fFuZUFBQILWzs7PD0tPT
+/65Wq6nVaklSIMnGxkYePHiQ165d4+TkJEnSarUSAE0m08+5ublxv72rfzchuTo0NPT9gQMHvIZ2
+S0sLAUxeuXIl9Yde+t2LpvT09J9yc3P/3dLS4uzp6eGTJ0+EwsLCz9HR0WUklQBQWFj4Y/+FIImo
+qCixqwXwk8FgKACwPy8vzyIqmpqa8IeJG6DvJv8DFUCCOQ08CmkAAAAASUVORK5CYII=
+" class="pull-left" style="width:50px;height:auto"> pgBadger</a>
+	</div>
+	<div class="collapse navbar-collapse">
+	<ul class="nav navbar-nav" id="navigation">
+
+     		<li id="menu-overview" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Overview <span class="caret"></span></a>
+			<ul class="dropdown-menu">
+				<li><a href="#global-stats">Global Stats</a></li>
+
+				<li><a href="#sql-traffic">SQL Traffic</a></li>
+				<li><a href="#select-traffic">Select Traffic</a></li>
+				<li><a href="#write-traffic">Write Traffic</a></li>
+				<li><a href="#duration-traffic">Queries duration</a></li>
+				<li><a href="#prepared-queries-ratio">Prepared queries ratio</a></li>
+				<li><a href="#general-activity">General Activity</a></li>
+
+	  		</ul>
+		</li>
+
+     		<li id="menu-connections" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Connections <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+
+     				<li><a href="#established-connections">Established connections</a></li>
+
+     				<li><a href="#connections-per-database">Connections per database</a></li>
+     				<li><a href="#connections-per-user">Connections per user</a></li>
+     				<li><a href="#connections-per-host">Connections per host</a></li>
+     			</ul>
+     		</li>
+
+     		<li id="menu-sessions" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Sessions <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+
+     				<li><a href="#simultaneous-sessions">Simultaneous sessions</a></li>
+
+     				<li><a href="#histogram-session-times">Histogram of sessions times</a></li>
+     				<li><a href="#sessions-per-database">Sessions per database</a></li>
+     				<li><a href="#sessions-per-user">Sessions per user</a></li>
+     				<li><a href="#sessions-per-host">Sessions per host</a></li>
+     				<li><a href="#sessions-per-app">Sessions per application</a></li>
+     			</ul>
+     		</li>
+
+     		<li id="menu-checkpoints" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Checkpoints <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#checkpoints-buffers">Checkpoints buffers</a></li>
+     				<li><a href="#checkpoints-files">Checkpoints files</a></li>
+     				<li><a href="#checkpoints-distance">Checkpoints distance</a></li>
+     				<li><a href="#checkpoint-activity">Checkpoint activity</a></li>
+     				<li><a href="#checkpoints-cause">Checkpoint causes</a></li>
+     			</ul>
+     		</li>
+
+     		<li id="menu-tempfiles" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Temp Files <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#tempfiles-size">Size of temporary files</a></li>
+     				<li><a href="#tempfiles-number">Number of temporary files</a></li>
+     				<li><a href="#tempfiles-activity">Temporary files activity</a></li>
+				<li class="divider"></li>
+     				<li><a href="#queries-generating-most-temporary-files">Queries generating the most files (N)</a></li>
+     				<li><a href="#queries-generating-largest-temporary-files">Queries generating the largest files</a></li>
+     			</ul>
+		</li>
+
+     		<li id="menu-vacuums" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Vacuums <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#vacuums-count">Vacuums distribution</a></li>
+     				<li><a href="#vacuums-activity">Vacuums activity</a></li>
+     				<li><a href="#analyzes-per-table">Analyzes per Tables</a></li>
+     				<li><a href="#vacuums-per-table">Vacuums per Tables</a></li>
+     				<li><a href="#vacuums-elapsed-per-table">Vacuums throughput</a></li>
+     				<li><a href="#tuples-removed-per-table">Tuples removed</a></li>
+     				<li><a href="#pages-removed-per-table">Page removed</a></li>
+     			</ul>
+		</li>
+
+     		<li id="menu-locks" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Locks <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#locks-type">Locks by type</a></li>
+				<li class="divider"></li>
+     				<li><a href="#queries-most-frequent-waiting">Most frequent waiting queries (N)</a></li>
+     				<li><a href="#queries-that-waited-most">Queries that waited the most</a></li>
+     			</ul>
+		</li>
+
+     		<li id="menu-queries" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Queries <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#queries-by-type">Queries by type</a></li>
+     				<li><a href="#queries-by-database">Queries by database</a></li>
+     				<li><a href="#queries-by-user">Queries by user</a></li>
+     				<li><a href="#duration-by-user">Duration by user</a></li>
+     				<li><a href="#queries-by-host">Queries by host</a></li>
+     				<li><a href="#queries-by-application">Queries by application</a></li>
+				<li class="divider"></li>
+     				<li><a href="#queries-cancelled-number">Number of cancelled queries</a></li>
+
+     			</ul>
+     		</li>
+
+     		<li id="menu-topqueries" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Top <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#histogram-query-times">Histogram of query times</a></li>
+     				<li><a href="#slowest-individual-queries">Slowest individual queries</a></li>
+     				<li><a href="#time-consuming-queries">Time Consuming queries (N)</a></li>
+     				<li><a href="#most-frequent-queries">Most frequent queries (N)</a></li>
+     				<li><a href="#normalized-slowest-queries">Normalized slowest queries</a></li>
+     				<li><a href="#time-consuming-prepare">Time consuming prepare</a></li>
+     				<li><a href="#time-consuming-bind">Time consuming bind</a></li>
+     			</ul>
+     		</li>
+
+     		<li id="menu-events" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#">Events <span class="caret"></span></a>
+     			<ul class="dropdown-menu">
+     				<li><a href="#log-levels">Log levels</a></li>
+     				<li><a href="#minutes-errors-levels">Events distribution</a></li>
+				
+				<li class="divider"></li>
+     				<li><a href="#most-frequent-errors-events">Most frequent errors/events</a></li>
+     			</ul>
+     		</li>
+
+		<li id="menu-info" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#global-stats"><i class="glyphicon icon-info-sign icon-large"></i></a>
+		</li>
+     	</ul>
+	</div>
+    </div>
+</div>
+
+<div class="container" id="main-container">
+
+	<ul id="slides">
+
+	<li class="slide" id="info-slide">
+
+	    <div class="row analysis-item" id="global-info">
+		<h2 class="col-md-12"><i class="glyphicon icon-info-sign"></i> Global information</h2>
+		<div class="tab-content">
+			<div class="tab-pane active" id="tab-info">
+			
+<ul>
+<li>Generated on Fri Dec 25 07:56:24 2026</li>
+<li>Log file: t/fixtures/light.postgres.log.bz2</li>
+<li>Parsed 1,866 log entries in 0ms</li>
+<li>Log start from 2017-09-06 08:40:10 to 2017-09-06 09:01:28</li>
+</ul>
+
+			</div>
+		</div>
+	    </div>
+	</li>
+
+
+	<li class="slide active-slide" id="overview-slide">
+
+	    <h1 class="page-header"><i class="glyphicon icon-eye-open"></i> Overview</h1>
+
+	    <div class="row analysis-item" id="global-stats">
+		<h2 class="col-md-12"><i class="glyphicon icon-dashboard"></i> Global Stats</h2>
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#tab-queries" data-toggle="tab"><i class="glyphicon icon-question-sign"></i> Queries</a></li>
+					<li><a href="#tab-durations" data-toggle="tab"><i class="glyphicon icon-time"></i> Durations</a></li>
+					<li><a href="#tab-events" data-toggle="tab"><i class="glyphicon icon-bullhorn"></i> Events</a></li>
+					<li><a href="#tab-vacuums" data-toggle="tab"><i class="glyphicon icon-cogs"></i> Vacuums</a></li>
+					<li><a href="#tab-tempfiles" data-toggle="tab"><i class="glyphicon icon-file"></i> Temporary files</a></li>
+					<li><a href="#tab-sessions" data-toggle="tab"><i class="glyphicon icon-off"></i> Sessions</a></li>
+					<li><a href="#tab-connections" data-toggle="tab"><i class="glyphicon icon-external-link-sign"></i> Connections</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="tab-queries">
+						<ul>
+							<li class="first"><span class="figure">7</span> <span class="figure-label">Number of unique normalized queries</span></li>
+							<li><span class="figure">629</span> <span class="figure-label">Number of queries</span></li>
+							<li><span class="figure">8s654ms</span> <span class="figure-label">Total query duration</span></li>
+							<li><span class="figure">2017-09-06 08:41:41</span> <span class="figure-label">First query</span></li>
+							<li><span class="figure">2017-09-06 09:01:28</span> <span class="figure-label">Last query</span></li>
+							<li><span class="figure">2 queries/s at 2017-09-06 08:43:25</span> <span class="figure-label">Query peak</span></li>
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-durations">
+						<ul>
+							<li class="first"><span class="figure">8s654ms</span> <span class="figure-label">Total query duration</span></li>
+							<li><span class="figure">0ms</span> <span class="figure-label">Prepare/parse total duration</span></li>
+							<li><span class="figure">0ms</span> <span class="figure-label">Bind total duration</span></li>
+							<li><span class="figure">8s654ms</span> <span class="figure-label">Execute total duration</span></li>
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-events">
+						<ul>
+							<li class="first"><span class="figure">1</span> <span class="figure-label">Number of events</span></li>
+							<li><span class="figure">1</span> <span class="figure-label">Number of unique normalized events</span></li>
+							<li><span class="figure">1</span> <span class="figure-label">Max number of times the same event was reported</span></li>
+							<li><span class="figure">0</span> <span class="figure-label">Number of cancellation</span></li>
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-vacuums">
+						<ul>
+							<li class="first"><span class="figure">0</span> <span class="figure-label">Total number of automatic vacuums</span></li>
+							<li><span class="figure">0</span> <span class="figure-label">Total number of automatic analyzes</span></li>
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-tempfiles">
+						<ul>
+							<li class="first"><span class="figure">0</span> <span class="figure-label">Number temporary file</span></li>
+							<li><span class="figure">0</span> <span class="figure-label">Max size of temporary file</span></li>
+							<li><span class="figure">0.00 B</span> <span class="figure-label">Average size of temporary file</span></li>
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-sessions">
+						<ul>
+							<li class="first"><span class="figure">0</span> <span class="figure-label">Total number of sessions</span></li>
+							<li><span class="figure">0 sessions at </span> <span class="figure-label">Session peak</span></li>
+							<li><span class="figure">0ms</span> <span class="figure-label">Total duration of sessions</span></li>
+							<li><span class="figure">0ms</span> <span class="figure-label">Average duration of sessions</span></li>
+							<li><span class="figure">629</span> <span class="figure-label">Average queries per session</span></li>
+							<li><span class="figure">8s654ms</span> <span class="figure-label">Average queries duration per session</span></li>
+							<li><span class="figure">n/a</span> <span class="figure-label">Average idle time per session</span></li>
+
+						</ul>
+					</div>
+					<div class="tab-pane" id="tab-connections">
+						<ul>
+							<li class="first"><span class="figure">0</span> <span class="figure-label">Total number of connections</span></li>
+
+							<li><span class="figure">1</span> <span class="figure-label">Total number of databases</span></li>
+						</ul>
+					</div>
+				</div> <!-- end div tab-content -->
+			</div> <!-- end div tabbable -->
+		</div> <!-- end div global-stats -->
+
+	<div id="sql-traffic" class="analysis-item row">
+		<h2 class="col-md-12"><i class="glyphicon icon-road"></i> SQL Traffic</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">2 queries/s</span> <span class="figure-label">Query Peak</span></li>
+					<li><span class="figure">2017-09-06 08:43:25</span> <span class="figure-label">Date</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+<div id="queriespersecond_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var queriespersecond_graph_1_d1 = [[1504686900000, 0],[1504687200000, 2],[1504687500000, 2],[1504687800000, 2],[1504688100000, 1],[1504688400000, 1],[1504688700000, 0]];
+var queriespersecond_graph_1_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var queriespersecond_graph_1_d3 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+var series_arr = [ { label: "Maximum", color: "#6e9dc9" },{ label: "Average", color: "#f4ab3a" },{ label: "Minimum", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(1, 'btn btn-default');
+charts.push(['linegraph', 'queriespersecond_graph', 'Queries per second (5 minutes average)', 'Queries per second', series_arr, [queriespersecond_graph_1_d1,queriespersecond_graph_1_d2,queriespersecond_graph_1_d3]]);
+add_download_button_event(1, 'queriespersecond_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of sql-traffic -->
+
+	<div id="select-traffic" class="analysis-item row">
+		<h2 class="col-md-12"><i class="glyphicon icon-road"></i> SELECT Traffic</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">1 queries/s</span> <span class="figure-label">Query Peak</span></li>
+					<li><span class="figure">2017-09-06 08:46:38</span> <span class="figure-label">Date</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+<div id="selectqueries_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var selectqueries_graph_5_d1 = [[1504686900000, 0],[1504687200000, 1],[1504687500000, 1],[1504687800000, 1],[1504688100000, 1],[1504688400000, 1],[1504688700000, 0]];
+var selectqueries_graph_5_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var selectqueries_graph_5_d3 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+var series_arr = [ { label: "Maximum", color: "#6e9dc9" },{ label: "Average", color: "#f4ab3a" },{ label: "Minimum", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(5, 'btn btn-default');
+charts.push(['linegraph', 'selectqueries_graph', 'SELECT queries (5 minutes period)', 'Queries per second', series_arr, [selectqueries_graph_5_d1,selectqueries_graph_5_d2,selectqueries_graph_5_d3]]);
+add_download_button_event(5, 'selectqueries_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of select-traffic -->
+
+	<div id="write-traffic" class="analysis-item row">
+		<h2 class="col-md-12"><i class="glyphicon icon-road"></i> INSERT/UPDATE/DELETE Traffic</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">2 queries/s</span> <span class="figure-label">Query Peak</span></li>
+					<li><span class="figure">2017-09-06 08:43:25</span> <span class="figure-label">Date</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+<div id="writequeries_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var writequeries_graph_6_d1 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var writequeries_graph_6_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var writequeries_graph_6_d3 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+var series_arr = [ { label: "DELETE queries", color: "#6e9dc9" },{ label: "INSERT queries", color: "#f4ab3a" },{ label: "UPDATE queries", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(6, 'btn btn-default');
+charts.push(['linegraph', 'writequeries_graph', 'Write queries (5 minutes period)', 'Queries', series_arr, [writequeries_graph_6_d1,writequeries_graph_6_d2,writequeries_graph_6_d3]]);
+add_download_button_event(6, 'writequeries_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of write-traffic -->
+
+	<div id="duration-traffic" class="analysis-item row">
+		<h2 class="col-md-12"><i class="glyphicon icon-time"></i> Queries duration</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">8s654ms</span> <span class="figure-label">Total query duration</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+<div id="durationqueries_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var durationqueries_graph_7_d1 = [[1504686900000, 0.000],[1504687200000, 8.781],[1504687500000, 17.318],[1504687800000, 23.832],[1504688100000, 1.109],[1504688400000, 1.427],[1504688700000, 0.000]];
+var durationqueries_graph_7_d2 = [[1504686900000, 0.000],[1504687200000, 0.223],[1504687500000, 0.330],[1504687800000, 0.288],[1504688100000, 0.349],[1504688400000, 0.406],[1504688700000, 0.000]];
+var durationqueries_graph_7_d3 = [[1504686900000, 0.000],[1504687200000, 9.932],[1504687500000, 19.727],[1504687800000, 26.700],[1504688100000, 1.196],[1504688400000, 1.690],[1504688700000, 0.000]];
+
+var series_arr = [ { label: "All queries", color: "#6e9dc9" },{ label: "Select queries", color: "#f4ab3a" },{ label: "Write queries", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(7, 'btn btn-default');
+charts.push(['linegraph', 'durationqueries_graph', 'Average queries duration (5 minutes average)', 'Duration', series_arr, [durationqueries_graph_7_d1,durationqueries_graph_7_d2,durationqueries_graph_7_d3]]);
+add_download_button_event(7, 'durationqueries_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of duration-traffic -->
+
+	<div id="prepared-queries-ratio" class="analysis-item row">
+		<h2 class="col-md-12"><i class="glyphicon icon-cog"></i> Prepared queries ratio</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">0.00</span> <span class="figure-label">Ratio of bind vs prepare</span></li>
+					<li><span class="figure">0.00 %</span> <span class="figure-label">Ratio between prepared and "usual" statements</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+<div id="bindpreparequeries_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var bindpreparequeries_graph_8_d1 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var bindpreparequeries_graph_8_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var bindpreparequeries_graph_8_d3 = [[1504686900000, 0.00],[1504687200000, 0.00],[1504687500000, 0.00],[1504687800000, 0.00],[1504688100000, 0.00],[1504688400000, 0.00],[1504688700000, 0.00]];
+
+var series_arr = [ { label: "Prepare/Parse", color: "#6e9dc9" },{ label: "Execute/Bind", color: "#f4ab3a" },{ label: "Bind vs prepare", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(8, 'btn btn-default');
+charts.push(['linegraph', 'bindpreparequeries_graph', 'Bind versus prepare statements (5 minutes average)', 'Number of statements', series_arr, [bindpreparequeries_graph_8_d1,bindpreparequeries_graph_8_d2,bindpreparequeries_graph_8_d3]]);
+add_download_button_event(8, 'bindpreparequeries_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of prepared-queries-ratio -->
+
+<div class="analysis-item row" id="general-activity">
+	<h2 class="col-md-12"><i class="glyphicon icon-calendar"></i> General Activity</h2>
+	<div class="col-md-12 tabbable">
+		<ul class="nav nav-tabs">
+			<li class="active"><a href="#general-activity-queries" data-toggle="tab">Queries</a></li>
+		    <li><a href="#general-activity-select-queries" data-toggle="tab">Read Queries</a></li>
+			<li><a href="#general-activity-write-queries" data-toggle="tab">Write Queries</a></li>
+			<li><a href="#general-activity-prepared-queries" data-toggle="tab">Prepared Queries</a></li>
+			<li><a href="#general-activity-connections" data-toggle="tab">Connections</a></li>
+			<li><a href="#general-activity-sessions" data-toggle="tab">Sessions</a></li>
+		</ul>
+		<div class="tab-content">
+			<div class="active tab-pane" id="general-activity-queries">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Count</th>
+							<th>Min duration</th>
+							<th>Max duration</th>
+							<th>Avg duration</th>
+							<th>Latency Percentile(90)</th>
+							<th>Latency Percentile(95)</th>
+							<th>Latency Percentile(99)</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>590</td>
+						<td>0.01ms</td>
+						<td>470.688ms</td>
+						<td>14.575ms</td>
+<td>1s583ms</td>
+<td>2s538ms</td>
+<td>2s538ms</td>
+
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>39</td>
+						<td>0.044ms</td>
+						<td>29.329ms</td>
+						<td>1.427ms</td>
+<td>47.958ms</td>
+<td>47.958ms</td>
+<td>47.958ms</td>
+
+					</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="general-activity-select-queries">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>SELECT</th>
+							<th>COPY TO</th>
+							<th>Average Duration</th>
+							<th>Latency Percentile(90)</th>
+							<th>Latency Percentile(95)</th>
+							<th>Latency Percentile(99)</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>68</td>
+						<td>0</td>
+						<td>0.284ms</td>
+<td>1.764ms</td>
+<td>2.433ms</td>
+<td>2.526ms</td>
+
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>8</td>
+						<td>0</td>
+						<td>0.406ms</td>
+<td>2.144ms</td>
+<td>2.144ms</td>
+<td>2.144ms</td>
+
+					</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="general-activity-write-queries">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>INSERT</th>
+							<th>UPDATE</th>
+							<th>DELETE</th>
+							<th>COPY FROM</th>
+							<th>Average Duration</th>
+							<th>Latency Percentile(90)</th>
+							<th>Latency Percentile(95)</th>
+							<th>Latency Percentile(99)</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>70</td>
+						<td>275</td>
+						<td>0</td>
+						<td>0</td>
+						<td>24.219ms</td><td>383.808ms</td>
+<td>626.521ms</td>
+<td>2s516ms</td>
+
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>3</td>
+						<td>18</td>
+						<td>0</td>
+						<td>0</td>
+						<td>1.854ms</td><td>34.217ms</td>
+<td>34.217ms</td>
+<td>34.217ms</td>
+
+					</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="general-activity-prepared-queries">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Prepare</th>
+							<th>Bind</th>
+							<th>Bind/Prepare</th>
+							<th>Percentage of prepare</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>0</td>
+						<td>0</td>
+						<td>0.00</td>
+						<td>0.00%</td>
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>0</td>
+						<td>0</td>
+						<td>0.00</td>
+						<td>0.00%</td>
+					</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="general-activity-connections">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Count</th>
+							<th>Average / Second</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>0</td>
+						<td>0.00/s</td>
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>0</td>
+						<td>0.00/s</td>
+					</tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="general-activity-sessions">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Count</th>
+							<th>Average Duration</th>
+							<th>Average idle time</th>
+						</tr>
+					</thead>
+					<tbody>
+					<tr>
+						<td>Sep 06</td>
+						<td>08</td>
+						<td>0</td>
+						<td>0ms</td>
+						<td>-599ms</td>
+					</tr>
+					<tr>
+						<td>&nbsp;</td>
+						<td>09</td>
+						<td>0</td>
+						<td>0ms</td>
+						<td>-55.644ms</td>
+					</tr>
+					</tbody>
+				</table>
+			</div>
+		</div> <!-- end of div tab-content -->
+		<span class="pull-right">&uarr; <small><a href="#general-activity" class="">Back to the top of the <em>General Activity</em> table</a></small></span>
+	</div>
+
+</div><!-- end of general activity -->
+
+		</li>
+		<li class="slide" id="connections-slide" style="display:none;">
+	<h1 class="page-header"><i class="glyphicon icon-external-link-sign"></i> Connections</h1>
+
+
+	<div id="established-connections" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-random"></i> Established Connections</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 connections</span> <span class="figure-label">Connection Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+<div id="connectionspersecond_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var connectionspersecond_graph_2_d1 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var connectionspersecond_graph_2_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var connectionspersecond_graph_2_d3 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+var series_arr = [ { label: "Maximum", color: "#6e9dc9" },{ label: "Average", color: "#f4ab3a" },{ label: "Minimum", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(2, 'btn btn-default');
+charts.push(['linegraph', 'connectionspersecond_graph', 'Connections per second (5 minutes average)', 'Connections per second', series_arr, [connectionspersecond_graph_2_d1,connectionspersecond_graph_2_d2,connectionspersecond_graph_2_d3]]);
+add_download_button_event(2, 'connectionspersecond_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of Established connections -->
+
+	<div class="analysis-item row" id="connections-per-database">
+		<h2 class="col-md-12"><i class="glyphicon icon-list-alt"></i> Connections per database</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main Database</span></li>
+					<li><span class="figure">0 connections</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#connections-per-database-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#connections-per-database-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="connections-per-database-graph">
+						
+<h3 class="">Connections per database</h3>
+<div id="graph_databaseconnections" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="connections-per-database-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Database</th>
+									<th>User</th>
+									<th>Count</th>
+								</tr>
+							</thead>
+							<tbody>
+							
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of connections per database -->
+
+	<div class="analysis-item row" id="connections-per-user">
+		<h2 class="col-md-12"><i class="glyphicon icon-user"></i> Connections per user</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main User</span></li>
+					<li><span class="figure">0 connections</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#connections-per-user-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#connections-per-user-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="connections-per-user-graph">
+						
+<h3 class="">Connections per user</h3>
+<div id="graph_userconnections" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="connections-per-user-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>User</th>
+									<th>Count</th>
+								</tr>
+							</thead>
+							<tbody>
+							
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of connections per user -->
+
+	<div class="analysis-item row" id="connections-per-host">
+		<h2 class="col-md-12"><i class="glyphicon icon-sitemap"></i> Connections per host</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main host with 0 connections</span></li>
+					<li><span class="figure">0</span> <span class="figure-label">Total connections</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#connections-per-host-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#connections-per-host-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="connections-per-host-graph">
+						
+<h3 class="">Connections per host</h3>
+<div id="graph_hostconnections" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="connections-per-host-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Host</th>
+									<th>Count</th>
+								</tr>
+							</thead>
+							<tbody>
+							
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="col-md-12">
+			
+<h3 class="">Connections per host (5 minutes period)</h3>
+<div id="hostconnections_timeseries_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+
+	</div><!-- end of connections per host -->
+
+		</li>
+		<li class="slide" id="sessions-slide" style="display:none;">
+	<h1 class="page-header"><i class="glyphicon icon-off"></i> Sessions</h1>
+
+
+	<div id="simultaneous-sessions" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-random"></i> Simultaneous sessions</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 sessions</span> <span class="figure-label">Session Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+<div id="sessionspersecond_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var sessionspersecond_graph_4_d1 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var sessionspersecond_graph_4_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var sessionspersecond_graph_4_d3 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+var series_arr = [ { label: "Maximum", color: "#6e9dc9" },{ label: "Average", color: "#f4ab3a" },{ label: "Minimum", color: "#ac7fa8" } ];
+
+charts = window.charts || [];
+create_download_button(4, 'btn btn-default');
+charts.push(['linegraph', 'sessionspersecond_graph', 'Number of sessions/second (5 minutes average)', 'Sessions', series_arr, [sessionspersecond_graph_4_d1,sessionspersecond_graph_4_d2,sessionspersecond_graph_4_d3]]);
+add_download_button_event(4, 'sessionspersecond_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of Simultaneous sessions -->
+
+	<div class="analysis-item row" id="histogram-session-times">
+		<h2 class="col-md-12"><i class="glyphicon icon-signal"></i> Histogram of session times</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure"></span> <span class="figure-label"> duration</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#histogram-session-times-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#histogram-session-times-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="histogram-session-times-graph">
+						<div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div>
+					</div>
+					<div class="tab-pane" id="histogram-session-times-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Range</th>
+									<th>Count</th>
+									<th>Percentage</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="3"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by type -->
+
+	<div class="analysis-item row" id="sessions-per-database">
+		<h2 class="col-md-12"><i class="glyphicon icon-list-alt"></i> Sessions per database</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main Database</span></li>
+					<li><span class="figure">0 sessions</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#sessions-per-database-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#sessions-per-database-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="sessions-per-database-graph">
+						
+<h3 class="">Sessions per database</h3>
+<div id="graph_databasesessions" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="sessions-per-database-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Database</th>
+									<th>Count</th>
+									<th>Total Duration</th>
+									<th>Average Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="5"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of sessions per database -->
+
+	<div class="analysis-item row" id="sessions-per-user">
+		<h2 class="col-md-12"><i class="glyphicon icon-user"></i> Sessions per user</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main User</span></li>
+					<li><span class="figure">0 sessions</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#sessions-per-user-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#sessions-per-user-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="sessions-per-user-graph">
+						
+<h3 class="">Sessions per user</h3>
+<div id="graph_usersessions" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="sessions-per-user-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>User</th>
+									<th>Count</th>
+									<th>Total Duration</th>
+									<th>Average Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="4"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of sessions per user -->
+
+	<div class="analysis-item row" id="sessions-per-host">
+		<h2 class="col-md-12"><i class="glyphicon icon-sitemap"></i> Sessions per host</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main Host</span></li>
+					<li><span class="figure">0 sessions</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#sessions-per-host-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#sessions-per-host-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="sessions-per-host-graph">
+						
+<h3 class="">Sessions per host</h3>
+<div id="graph_hostsessions" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="sessions-per-host-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Host</th>
+									<th>Count</th>
+									<th>Total Duration</th>
+									<th>Average Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="4"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of sessions per host -->
+
+	<div class="analysis-item row" id="sessions-per-app">
+		<h2 class="col-md-12"><i class="glyphicon icon-sitemap"></i> Sessions per application</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main Application</span></li>
+					<li><span class="figure">0 sessions</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#sessions-per-app-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#sessions-per-app-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="sessions-per-app-graph">
+						
+<h3 class="">Sessions per application</h3>
+<div id="graph_appsessions" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="sessions-per-app-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Application</th>
+									<th>Count</th>
+									<th>Total Duration</th>
+									<th>Average Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="4"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of sessions per app -->
+
+		</li>
+		<li class="slide" id="checkpoints-slide" style="display:none;">
+	
+	<h1 class="page-header"><i class="glyphicon icon-pencil"></i> Checkpoints / Restartpoints</h1>
+
+	<div id="checkpoints-buffers" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-paste"></i> Checkpoints Buffers</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 buffers</span> <span class="figure-label">Checkpoint Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+				<li><span class="figure"> seconds</span> <span class="figure-label">Highest write time</span></li>
+				<li><span class="figure"> seconds</span> <span class="figure-label">Sync time</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Checkpoint write buffers (5 minutes period)</h3>
+<div id="checkpointwritebuffers_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Checkpoints Buffers -->
+
+	<div id="checkpoints-files" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-file-alt"></i> Checkpoints Wal files</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 files</span> <span class="figure-label">Wal files usage Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Checkpoint Wal files usage (5 minutes period)</h3>
+<div id="checkpointfiles_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Checkpoints Files -->
+
+	<div id="checkpoints-distance" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-file-alt"></i> Checkpoints distance</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+			<li><span class="figure">0 Mo</span> <span class="figure-label">Distance Peak</span></li>
+			<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+<div id="checkpointdistance_graph" class="jqplot-graph linegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var checkpointdistance_graph_18_d1 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+var checkpointdistance_graph_18_d2 = [[1504686900000, 0],[1504687200000, 0],[1504687500000, 0],[1504687800000, 0],[1504688100000, 0],[1504688400000, 0],[1504688700000, 0]];
+
+
+var series_arr = [ { label: "distance", color: "#6e9dc9" },{ label: "estimate", color: "#f4ab3a" } ];
+
+charts = window.charts || [];
+create_download_button(18, 'btn btn-default');
+charts.push(['linegraph', 'checkpointdistance_graph', 'Checkpoint mean distance and estimate (5 minutes period)', 'Number of bytes', series_arr, [checkpointdistance_graph_18_d1,checkpointdistance_graph_18_d2]]);
+add_download_button_event(18, 'checkpointdistance_graph');
+/* ]]> */
+</script>
+
+		</div>
+	</div><!-- end of Checkpoints Files -->
+
+<div class="analysis-item row" id="checkpoint-activity">
+	<h2 class="col-md-12"><i class="glyphicon icon-calendar"></i> Checkpoints Activity</h2>
+	<div class="col-md-12 tabbable">
+		<ul class="nav nav-tabs">
+			<li class="active"><a href="#checkpoint-activity-buffers" data-toggle="tab">Checkpoints Buffers</a></li>
+			<li><a href="#checkpoint-activity-files" data-toggle="tab">Checkpoints files</a></li>
+			<li><a href="#checkpoint-activity-warnings" data-toggle="tab">Checkpoints Warnings</a></li>
+			<li><a href="#checkpoint-activity-distance" data-toggle="tab">Checkpoints distance</a></li>
+		</ul>
+		<div class="tab-content">
+			<div class="active tab-pane" id="checkpoint-activity-buffers">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Written&nbsp;buffers</th>
+							<th>Write&nbsp;time</th>
+							<th>Sync&nbsp;time</th>
+							<th>Total&nbsp;time</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0s</td><td>0s</td><td>0s</td></tr><tr><td></td><td>09</td><td>0</td><td>0s</td><td>0s</td><td>0s</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="checkpoint-activity-files">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Added</th>
+							<th>Removed</th>
+							<th>Recycled</th>
+							<th>Synced files</th>
+							<th>Longest sync</th>
+							<th>Average sync</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0s</td><td>0s</td></tr><tr><td></td><td>09</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0s</td><td>0s</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="checkpoint-activity-warnings">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Count</th>
+							<th>Avg time (sec)</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0s</td></tr><tr><td></td><td>09</td><td>0</td><td>0s</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="tab-pane" id="checkpoint-activity-distance">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Mean distance</th>
+							<th>Mean estimate</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0</td></tr><tr><td></td><td>09</td><td>0</td><td>0</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div> <!-- end of div tab-content -->
+		<span class="pull-right">&uarr; <small><a href="#checkpoint-activity" class="">Back to the top of the <em>Checkpoint Activity</em> table</a></small></span>
+	</div>
+
+</div><!-- end of checkpoint activity -->
+
+	<div class="analysis-item row" id="checkpoints-cause">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Checkpoint causes</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Main checkpoint cause</span></li>
+					<li><span class="figure">0 checkpoints</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#checkpoints-cause-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#checkpoints-cause-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="checkpoints-cause-graph">
+						
+<h3 class="">Checkpoint causes</h3>
+<div id="graph_checkpointcause" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="checkpoints-cause-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Cause</th>
+									<th>Number of checkpoints</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="2"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of checkpoints per table -->
+
+		</li>
+		<li class="slide" id="tempfiles-slide" style="display:none;">
+
+	<h1 class="page-header"><i class="glyphicon icon-pencil"></i> Temporary Files</h1>
+
+	<div id="tempfiles-size" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-resize-full"></i> Size of temporary files</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0</span> <span class="figure-label">Temp Files size Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Size of temporary files (5 minutes period)</h3>
+<div id="temporarydata_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Size of temporary files -->
+
+	<div id="tempfiles-number" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-th"></i> Number of temporary files</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 per second</span> <span class="figure-label">Temp Files Peak</span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Number of temporary files (5 minutes period)</h3>
+<div id="temporaryfile_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Number of temporary files -->
+
+<div class="analysis-item row" id="tempfiles-activity">
+	<h2 class="col-md-12"><i class="glyphicon icon-calendar"></i> Temporary Files Activity</h2>
+	<div class="col-md-12 tabbable">
+		<ul class="nav nav-tabs">
+			<li class="active"><a href="#tempfiles-activity-count" data-toggle="tab">Temp Files</a></li>
+		</ul>
+		<div class="tab-content">
+			<div class="active tab-pane" id="tempfiles-activity-count">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>Count</th>
+							<th>Total size</th>
+							<th>Average size</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0</td><td>0</td><tr><td></td><td>09</td><td>0</td><td>0</td><td>0</td>
+					</tbody>
+				</table>
+			</div>
+		</div> <!-- end of div tab-content -->
+		<span class="pull-right">&uarr; <small><a href="#tempfiles-activity" class="">Back to the top of the <em>Temporary Files Activity</em> table</a></small></span>
+	</div>
+
+</div><!-- end of tempfile activity -->
+
+		</li>
+		<li class="slide" id="vacuums-slide" style="display:none;">
+
+	<h1 class="page-header"><i class="glyphicon icon-cogs"></i> Vacuums</h1>
+
+	<div id="vacuums-count" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-pencil"></i> Vacuums / Analyzes Distribution</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 sec</span> <span class="figure-label">Highest CPU-cost vacuum <br />Table  <br />Database </span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+				<li><span class="figure">0 sec</span> <span class="figure-label">Highest CPU-cost analyze <br />Table  <br />Database </span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Autovacuum actions (5 minutes period)</h3>
+<div id="autovacuum_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Autovacuum actions -->
+
+	<div id="autovacuums-per-second" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-pencil"></i> Average Autovacuum Duration</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 sec</span> <span class="figure-label">Highest CPU-cost vacuum <br />Table  <br />Database </span></li>
+				<li><span class="figure"></span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Average Autovacuum Duration (5 minutes average)</h3>
+<div id="autovacuumspersecond_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of autovacuums-per-second actions -->
+
+	<div class="analysis-item row" id="analyzes-per-table">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Analyzes per table</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Main table analyzed (database )</span></li>
+					<li><span class="figure">0 analyzes</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#analyzes-per-table-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#analyzes-per-table-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="analyzes-per-table-graph">
+						
+<h3 class="">Analyzes per tables</h3>
+<div id="graph_tableanalyzes" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="analyzes-per-table-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Table</th>
+									<th>Number of analyzes</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="2"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of analyzes per table -->
+
+	<div class="analysis-item row" id="vacuums-per-table">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Vacuums per table</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Main table vacuumed on database </span></li>
+					<li><span class="figure">0 vacuums</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#vacuums-per-table-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#vacuums-per-table-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="vacuums-per-table-graph">
+						
+<h3 class="">Vacuums per tables</h3>
+<div id="graph_tablevacuums" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="vacuums-per-table-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr><th colspan="2">&nbsp;</th><th style="text-align:center;">Index</th><th colspan="3" style="text-align:center;">Buffer usage</th><th colspan="2" style="text-align:center;">Skipped</th><th colspan="3" style="text-align:center;">WAL usage</th><th colspan="2" style="text-align:center;">Frozen</th>
+								<tr>
+									<th>Table</th>
+									<th>Vacuums</th>
+									<th>scans</th>
+									<th>hits</th>
+									<th>misses</th>
+									<th>dirtied</th>
+									<th>pins</th>
+									<th>frozen</th>
+									<th>records</th>
+									<th>full page</th>
+									<th>bytes</th>
+									<th>pages</th>
+									<th>tuples</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="3"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of vacuums per table -->
+
+	<div class="analysis-item row" id="vacuums-elapsed-per-table">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Vacuum throughput per table</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Max CPU elapsed for vacuum on database </span></li>
+					<li><span class="figure">unknown (0 ms)</span> <span class="figure-label">Max I/O read time for vacuum on database </span></li>
+					<li><span class="figure">unknown (0 ms)</span> <span class="figure-label">Max I/O write time for vacuum on database </span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#vacuums-elapsed-per-table-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#vacuums-elapsed-per-table-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="vacuums-elapsed-per-table-graph">
+						
+<h3 class="">CPU elapsed per tables</h3>
+<div id="graph_tablevacuumselapsed" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="vacuums-elapsed-per-table-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr><th colspan="1">&nbsp;</th><th colspan="2" style="text-align:center;">I/O timing (ms)</th><th colspan="1" style="text-align:center;">CPU (s)</th>
+								<tr>
+									<th>Table</th>
+									<th>read</th>
+									<th>write</th>
+									<th>elapsed</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="3"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of vacuums CPU elapsed per table -->
+
+	<div class="analysis-item row" id="tuples-removed-per-table">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Tuples removed per table</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Main table with removed tuples on database </span></li>
+					<li><span class="figure">0 tuples</span> <span class="figure-label">Total removed</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#tuples-removed-per-table-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#tuples-removed-per-table-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="tuples-removed-per-table-graph">
+						
+<h3 class="">Tuples removed per tables</h3>
+<div id="graph_tuplevacuums" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="tuples-removed-per-table-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr><th colspan="2">&nbsp;</th><th style="text-align:center;">Index</th><th colspan="3" style="text-align:center;">Tuples</th><th colspan="2" style="text-align:center;">Pages</th></tr>
+								<tr>
+									<th>Table</th>
+									<th>Vacuums</th>
+									<th>scans</th>
+									<th>removed</th>
+									<th>remain</th>
+									<th>not yet removable</th>
+									<th>removed</th>
+									<th>remain</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="5"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of tuples removed per table -->
+
+	<div class="analysis-item row" id="pages-removed-per-table">
+		<h2 class="col-md-12"><i class="glyphicon icon-table"></i> Pages removed per table</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown (0)</span> <span class="figure-label">Main table with removed pages on database unknown</span></li>
+					<li><span class="figure">0 pages</span> <span class="figure-label">Total removed</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#pages-removed-per-table-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#pages-removed-per-table-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="pages-removed-per-table-graph">
+						
+<h3 class="">Pages removed per tables</h3>
+<div id="graph_pagevacuums" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="pages-removed-per-table-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Table</th>
+									<th>Number of vacuums</th>
+									<th>Index scans</th>
+									<th>Tuples removed</th>
+									<th>Pages removed</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="5"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of pages removed per table -->
+
+<div class="analysis-item row" id="vacuums-activity">
+	<h2 class="col-md-12"><i class="glyphicon icon-calendar"></i> Autovacuum Activity</h2>
+	<div class="col-md-12 tabbable">
+		<ul class="nav nav-tabs">
+			<li class="active"><a href="#vacuums-activity-count" data-toggle="tab">Vacuums / Analyzes</a></li>
+		</ul>
+		<div class="tab-content">
+			<div class="active tab-pane" id="vacuums-activity-count">
+				<table class="table table-striped table-hover table-condensed">
+					<thead>
+						<tr>
+							<th>Day</th>
+							<th>Hour</th>
+							<th>VACUUMs</th>
+							<th>ANALYZEs</th>
+						</tr>
+					</thead>
+					<tbody><tr><td>Sep 06</td><td>08</td><td>0</td><td>0</td><tr><td></td><td>09</td><td>0</td><td>0</td>
+					</tbody>
+				</table>
+			</div>
+		</div> <!-- end of div tab-content -->
+		<span class="pull-right">&uarr; <small><a href="#vacuums-activity" class="">Back to the top of the <em>Autovacuum Activity</em> table</a></small></span>
+	</div>
+
+</div><!-- end of vacuum activity -->
+
+		</li>
+		<li class="slide" id="locks-slide" style="display:none;">
+
+	<h1 class="page-header"><i class="glyphicon icon-lock"></i> Locks</h1>
+	<div class="analysis-item row" id="locks-type">
+		<h2 class="col-md-12"><i class="glyphicon icon-lock"></i> Locks by types</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">unknown</span> <span class="figure-label">Main Lock Type</span></li>
+					<li><span class="figure">0 locks</span> <span class="figure-label">Total</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#locks-types-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#locks-types-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="locks-types-graph">
+						
+<h3 class="">Type of locks</h3>
+<div id="graph_lockbytype" class="jqplot-graph piegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+					</div>
+					<div class="tab-pane" id="locks-types-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Type</th>
+									<th>Object</th>
+									<th>Count</th>
+									<th>Total Duration</th>
+									<th>Average Duration (s)</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td colspan="5"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of locks by type -->
+
+                <div class="analysis-item row" id="queries-most-frequent-waiting">
+                        <h2 class="col-md-12"><i class="glyphicon icon-ban-circle"></i> Most frequent waiting queries (N)</h2>
+                        <div class="col-md-12">
+                                <table class="table table-striped" id="queries-most-frequent-waiting-table">
+                                <thead>
+                                        <tr>
+                                                <th>Rank</th>
+                                                <th>Count</th>
+                                                <th>Total&nbsp;time</th>
+                                                <th>Min&nbsp;time</th>
+                                                <th>Max&nbsp;time</th>
+                                                <th>Avg&nbsp;duration</th>
+                                                <th>Query</th>
+                                        </tr>
+                                </thead>
+                                <tbody>
+<tr><td colspan="7"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+		</tbody>
+		</table>
+	</div>
+</div><!-- end of queries-most-frequent-waiting -->
+
+		<div class="analysis-item row" id="queries-that-waited-most">
+			<h2 class="col-md-12"><i class="glyphicon icon-ban-circle"></i> Queries that waited the most</h2>
+			<div class="col-md-12">
+				<table class="table table-striped" id="queries-that-waited-most-table">
+				<thead>
+					<tr>
+						<th>Rank</th>
+						<th>Wait&nbsp;time</th>
+						<th>Query</th>
+					</tr>
+				</thead>
+				<tbody>
+<tr><td colspan="3"><div class="jqplot-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>
+		</tbody>
+		</table>
+	</div>
+</div><!-- end of queries-that-waited-most -->
+
+		</li>
+		<li class="slide" id="queries-slide" style="display:none;">
+
+	<h1 class="page-header"><i class="glyphicon icon-question-sign"></i> Queries</h1>
+	<div class="analysis-item row" id="queries-by-type">
+		<h2 class="col-md-12"><i class="glyphicon icon-question-sign"></i> Queries by type</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">76</span> <span class="figure-label">Total read queries</span></li>
+					<li><span class="figure">553</span> <span class="figure-label">Total write queries</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#queries-by-type-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#queries-by-type-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="queries-by-type-graph">
+						<div id="graph_queriesbytype" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_30 = [ ['INSERT', 73],['SELECT', 76],['Sum query types < 2%', 0],['TCL', 187],['UPDATE', 293] ];
+
+charts = window.charts || [];
+create_download_button(30, 'btn btn-default');
+charts.push(['piechart', 'graph_queriesbytype', 'Type of queries', data_30]);
+add_download_button_event(30, 'graph_queriesbytype');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="queries-by-type-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Type</th>
+									<th>Count</th>
+									<th>Percentage</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>SELECT</td><td>76</td><td>12.08%</td></tr><tr><td>INSERT</td><td>73</td><td>11.61%</td></tr><tr><td>UPDATE</td><td>293</td><td>46.58%</td></tr><tr><td>DELETE</td><td>0</td><td>0.00%</td></tr><tr><td>COPY FROM</td><td>0</td><td>0.00%</td></tr><tr><td>COPY TO</td><td>0</td><td>0.00%</td></tr><tr><td>CTE</td><td>0</td><td>0.00%</td></tr><tr><td>DDL</td><td>0</td><td>0.00%</td></tr><tr><td>TCL</td><td>187</td><td>29.73%</td></tr><tr><td>CURSOR</td><td>0</td><td>0.00%</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by type -->
+
+	<div class="analysis-item row" id="queries-by-database">
+		<h2 class="col-md-12"><i class="glyphicon icon-question-sign"></i> Queries by database</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">postgres</span> <span class="figure-label">Main database</span></li>
+					<li><span class="figure">629</span> <span class="figure-label">Requests</span></li>
+					<li><span class="figure">8s654ms (postgres)</span></li>
+					<li><span class="figure-label">Main time consuming database</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#queries-by-database-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#queries-by-database-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="queries-by-database-graph">
+						<div id="graph_queriesbydatabase" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_31 = [ ['postgres', 629] ];
+
+charts = window.charts || [];
+create_download_button(31, 'btn btn-default');
+charts.push(['piechart', 'graph_queriesbydatabase', 'Queries per database', data_31]);
+add_download_button_event(31, 'graph_queriesbydatabase');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="queries-by-database-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Database</th>
+									<th>Request type</th>
+									<th>Count</th>
+									<th>Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>postgres</td><td>Total</td><td>629</td><td>8s654ms</td></tr><tr><td></td><td>insert</td><td>73</td><td>20.719ms</td></tr><tr><td></td><td>select</td><td>76</td><td>22.556ms</td></tr><tr><td></td><td>tcl</td><td>187</td><td>237.857ms</td></tr><tr><td></td><td>update</td><td>293</td><td>8s373ms</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by database -->
+
+	<div class="analysis-item row" id="queries-by-user">
+		<h2 class="col-md-12"><i class="glyphicon icon-question-sign"></i> Queries by user</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">postgres</span> <span class="figure-label">Main user</span></li>
+					<li><span class="figure">629</span> <span class="figure-label">Requests</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#queries-by-user-graph" data-toggle="tab">Queries Chart</a></li>
+					<li><a href="#queries-by-user-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="queries-by-user-graph">
+						<div id="graph_queriesbyuser" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_32 = [ ['postgres', 629] ];
+
+charts = window.charts || [];
+create_download_button(32, 'btn btn-default');
+charts.push(['piechart', 'graph_queriesbyuser', 'Queries per user', data_32]);
+add_download_button_event(32, 'graph_queriesbyuser');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="queries-by-user-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>User</th>
+									<th>Request type</th>
+									<th>Count</th>
+									<th>Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>postgres</td><td>Total</td><td>629</td><td>8s654ms</td></tr><tr><td></td><td>insert</td><td>73</td><td>20.719ms</td></tr><tr><td></td><td>select</td><td>76</td><td>22.556ms</td></tr><tr><td></td><td>tcl</td><td>187</td><td>237.857ms</td></tr><tr><td></td><td>update</td><td>293</td><td>8s373ms</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by user -->
+
+	<div class="analysis-item row" id="duration-by-user">
+		<h2 class="col-md-12"><i class="glyphicon icon-time"></i> Duration by user</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">8s654ms (postgres)</span> <span class="figure-label">Main time consuming user</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#duration-by-user-graph" data-toggle="tab">Duration Chart</a></li>
+					<li><a href="#duration-by-user-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="duration-by-user-graph">
+						<div id="graph_durationbyuser" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_33 = [ ['postgres', 8654.84] ];
+
+charts = window.charts || [];
+create_download_button(33, 'btn btn-default');
+charts.push(['piechart', 'graph_durationbyuser', 'Duration per user', data_33]);
+add_download_button_event(33, 'graph_durationbyuser');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="duration-by-user-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>User</th>
+									<th>Request type</th>
+									<th>Count</th>
+									<th>Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>postgres</td><td>Total</td><td>629</td><td>8s654ms</td></tr><tr><td></td><td>insert</td><td>73</td><td>20.719ms</td></tr><tr><td></td><td>select</td><td>76</td><td>22.556ms</td></tr><tr><td></td><td>tcl</td><td>187</td><td>237.857ms</td></tr><tr><td></td><td>update</td><td>293</td><td>8s373ms</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of duration by user -->
+
+	<div class="analysis-item row" id="queries-by-host">
+		<h2 class="col-md-12"><i class="glyphicon icon-question-sign"></i> Queries by host</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">172.23.0.1</span> <span class="figure-label">Main host</span></li>
+					<li><span class="figure">629</span> <span class="figure-label">Requests</span></li>
+					<li><span class="figure">8s654ms (172.23.0.1)</span></li>
+					<li><span class="figure-label">Main time consuming host</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#queries-by-host-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#queries-by-host-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="queries-by-host-graph">
+						<div id="graph_queriesbyhost" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_34 = [ ['172.23.0.1', 629] ];
+
+charts = window.charts || [];
+create_download_button(34, 'btn btn-default');
+charts.push(['piechart', 'graph_queriesbyhost', 'Queries per host', data_34]);
+add_download_button_event(34, 'graph_queriesbyhost');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="queries-by-host-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Host</th>
+									<th>Request type</th>
+									<th>Count</th>
+									<th>Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>172.23.0.1</td><td>Total</td><td>629</td><td>8s654ms</td></tr><tr><td></td><td>insert</td><td>73</td><td>20.719ms</td></tr><tr><td></td><td>select</td><td>76</td><td>22.556ms</td></tr><tr><td></td><td>tcl</td><td>187</td><td>237.857ms</td></tr><tr><td></td><td>update</td><td>293</td><td>8s373ms</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by host -->
+
+	<div class="analysis-item row" id="queries-by-application">
+		<h2 class="col-md-12"><i class="glyphicon icon-question-sign"></i> Queries by application</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">pgbench</span> <span class="figure-label">Main application</span></li>
+					<li><span class="figure">629</span> <span class="figure-label">Requests</span></li>
+					<li><span class="figure">8s654ms (pgbench)</span></li>
+					<li><span class="figure-label">Main time consuming application</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#queries-by-application-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#queries-by-application-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="queries-by-application-graph">
+						<div id="graph_queriesbyapplication" class="jqplot-graph piegraph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+var data_35 = [ ['pgbench', 629] ];
+
+charts = window.charts || [];
+create_download_button(35, 'btn btn-default');
+charts.push(['piechart', 'graph_queriesbyapplication', 'Queries per application', data_35]);
+add_download_button_event(35, 'graph_queriesbyapplication');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="queries-by-application-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Application</th>
+									<th>Request type</th>
+									<th>Count</th>
+									<th>Duration</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>pgbench</td><td>Total</td><td>629</td><td>8s654ms</td></tr><tr><td></td><td>insert</td><td>73</td><td>20.719ms</td></tr><tr><td></td><td>select</td><td>76</td><td>22.556ms</td></tr><tr><td></td><td>tcl</td><td>187</td><td>237.857ms</td></tr><tr><td></td><td>update</td><td>293</td><td>8s373ms</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by application -->
+
+	<div id="queries-cancelled-number" class="analysis-item row">
+	<h2 class="col-md-12"><i class="glyphicon icon-th"></i> Number of cancelled queries</h2>
+	<div class="col-md-3">
+		<h3 class="">Key values</h3>
+		<div class="well key-figures">
+			<ul>
+				<li><span class="figure">0 per second</span> <span class="figure-label">Cancelled query Peak</span></li>
+				<li><span class="figure">2017-09-06 08:43:45</span> <span class="figure-label">Date</span></li>
+			</ul>
+		</div>
+	</div>
+	<div class="col-md-9">
+
+<h3 class="">Number of cancelled queries (5 minutes period)</h3>
+<div id="cancelledqueries_graph" class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>
+
+		</div>
+	</div><!-- end of Number of cancelled queries -->
+
+		</li>
+		<li class="slide" id="topqueries-slide" style="display:none;">
+
+	<h1 class="page-header"><i class="glyphicon icon-question-sign"></i> Top Queries</h1>
+	<div class="analysis-item row" id="histogram-query-times">
+		<h2 class="col-md-12"><i class="glyphicon icon-signal"></i> Histogram of query times</h2>
+		<div class="col-md-3">
+			<h3 class="">Key values</h3>
+			<div class="well key-figures">
+				<ul>
+					<li><span class="figure">402</span> <span class="figure-label">0ms-1ms duration</span></li>
+				</ul>
+			</div>
+		</div>
+		<div class="col-md-9">
+			<div class="tabbable">
+				<ul class="nav nav-tabs">
+					<li class="active"><a href="#histogram-query-times-graph" data-toggle="tab">Chart</a></li>
+					<li><a href="#histogram-query-times-table" data-toggle="tab">Table</a></li>
+				</ul>
+				<div class="tab-content">
+					<div class="tab-pane active" id="histogram-query-times-graph">
+						<div id="graph_histogram_query_times" class="jqplot-graph duration-histo-graph"></div>
+<script type="text/javascript">
+/* <![CDATA[ */
+charts = window.charts || [];
+var bars_37 = [[ '0ms-1ms', 402],[ '1ms-2ms', 5],[ '2ms-5ms', 101],[ '5ms-10ms', 23],[ '10ms-25ms', 27],[ '25ms-50ms', 27],[ '50ms-100ms', 20],[ '100ms-250ms', 18],[ '250ms-500ms', 6]];
+create_download_button(37, 'btn btn-default');
+charts.push(['bargraph', 'graph_histogram_query_times', '', 'Queries', [ bars_37 ]]);
+add_download_button_event(37, 'graph_histogram_query_times');
+/* ]]> */
+</script>
+
+					</div>
+					<div class="tab-pane" id="histogram-query-times-table">
+						<table class="table table-striped table-hover">
+							<thead>
+								<tr>
+									<th>Range</th>
+									<th>Count</th>
+									<th>Percentage</th>
+								</tr>
+							</thead>
+							<tbody>
+							<tr><td>0ms-1ms</td><td>402</td><td>63.91%</td></tr><tr><td>1ms-2ms</td><td>5</td><td>0.79%</td></tr><tr><td>2ms-5ms</td><td>101</td><td>16.06%</td></tr><tr><td>5ms-10ms</td><td>23</td><td>3.66%</td></tr><tr><td>10ms-25ms</td><td>27</td><td>4.29%</td></tr><tr><td>25ms-50ms</td><td>27</td><td>4.29%</td></tr><tr><td>50ms-100ms</td><td>20</td><td>3.18%</td></tr><tr><td>100ms-250ms</td><td>18</td><td>2.86%</td></tr><tr><td>250ms-500ms</td><td>6</td><td>0.95%</td></tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div><!-- end of queries by type -->
+
+		<div class="analysis-item row" id="slowest-individual-queries">
+			<h2 class="col-md-12"><i class="glyphicon icon-spinner"></i> Slowest individual queries</h2>
+			<div class="col-md-12">
+				<table class="table table-striped" id="slowest-individual-queries-table">
+				<thead>
+					<tr>
+						<th>Rank</th>
+						<th>Duration</th>
+						<th>Query</th>
+					</tr>
+				</thead>
+				<tbody>

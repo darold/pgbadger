@@ -21225,11 +21225,17 @@ sub set_output_extension
 
 	$of ||= 'out.' . $ext;
 
-	# Append the current database name to the output file.
-	$of = &db_path_name($db, 0, ($od ? ($od =~ m#/$# ? $od : "$od/") : ''), '_' . $of) . '_' . $of if ($db && $report_per_database && $db ne $DBALL && $of ne '-');
-
-	# Add the destination directory
+	# Add the destination directory
 	$of = $od . '/' . $of if ($od && $of !~ m#^\Q$od\E# && $of ne '-');
+
+	# Prefix the name of the output file with the current database name,
+	# the file can be given with a path (-o reports/out.html).
+	if ($db && $report_per_database && $db ne $DBALL && $of ne '-')
+	{
+		my ($name, $dir) = fileparse($of);
+		$dir = '' if ($dir eq './' && $of !~ m#^\./#);
+		$of = $dir . &db_path_name($db, 0, $dir, '_' . $name) . '_' . $name;
+	}
 
 	&logmsg('DEBUG', "Output '$ext' reports will be written to $of") if (!$rebuild && !$report_per_database);
 
