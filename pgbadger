@@ -2075,7 +2075,7 @@ if ($report_per_database)
 			my %dblist = split(/;/, $tmp);
 			foreach my $d (keys %dblist)
 			{
-				next if ($#dbname >= 0 and !grep(/^$d$/i, @dbname));
+				next if ($#dbname >= 0 and !grep(/^\Q$d\E$/i, @dbname));
 				$DBLIST{$d} = 1;
 				$overall_stat{nlines}{$d} += $dblist{$d};
 			}
@@ -18047,7 +18047,7 @@ sub validate_log_line
 	if ($#dbname >= 0)
 	{
 		# Log line does not match the required dbname
-		if (!$prefix_vars{'t_dbname'} || !grep(/^$prefix_vars{'t_dbname'}$/i, @dbname))
+		if (!$prefix_vars{'t_dbname'} || !grep(/^\Q$prefix_vars{'t_dbname'}\E$/i, @dbname))
 		{
 			delete $current_sessions{$prefix_vars{'t_pid'}};
 			delete $last_execute_stmt{$prefix_vars{'t_pid'}};
@@ -18058,7 +18058,7 @@ sub validate_log_line
 	if ($#dbuser >= 0)
 	{
 		# Log line does not match the required dbuser
-		if (!$prefix_vars{'t_dbuser'} || !grep(/^$prefix_vars{'t_dbuser'}$/i, @dbuser))
+		if (!$prefix_vars{'t_dbuser'} || !grep(/^\Q$prefix_vars{'t_dbuser'}\E$/i, @dbuser))
 		{
 			delete $current_sessions{$prefix_vars{'t_pid'}};
 			delete $last_execute_stmt{$prefix_vars{'t_pid'}};
@@ -18068,7 +18068,7 @@ sub validate_log_line
 	if ($#dbclient >= 0)
 	{
 		# Log line does not match the required dbclient
-		if (!$prefix_vars{'t_client'} || !grep(/^$prefix_vars{'t_client'}$/i, @dbclient))
+		if (!$prefix_vars{'t_client'} || !grep(/^\Q$prefix_vars{'t_client'}\E$/i, @dbclient))
 		{
 			delete $current_sessions{$prefix_vars{'t_pid'}};
 			delete $last_execute_stmt{$prefix_vars{'t_pid'}};
@@ -18098,7 +18098,7 @@ sub validate_log_line
 	if ($#exclude_user >= 0)
 	{
 		# Log line matches the excluded dbuser
-		if ($prefix_vars{'t_dbuser'} && grep(/^$prefix_vars{'t_dbuser'}$/i, @exclude_user))
+		if ($prefix_vars{'t_dbuser'} && grep(/^\Q$prefix_vars{'t_dbuser'}\E$/i, @exclude_user))
 		{
 			delete $current_sessions{$prefix_vars{'t_pid'}};
 			delete $last_execute_stmt{$prefix_vars{'t_pid'}};
