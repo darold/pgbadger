@@ -5,10 +5,13 @@ use File::Spec;
 use File::Temp qw(tempdir);
 use JSON::XS;
 
-# Options --dbname, --dbuser, --appname, --dbclient and --exclude-user
-# compare the names exactly, without case: the names found in the log were
-# used as regex, a database named sales.eu was reported with --dbname
-# salesXeu and a name with a [ was a fatal error.
+# Options --include-db, --include-user, --include-appname (or --include-app)
+# and --include-client are aliases of --dbname, --dbuser, --appname and
+# --dbclient, like --exclude-db, --exclude-user, --exclude-appname and
+# --exclude-client (issue #870). The names are compared exactly, without
+# case: the names found in the log were used as regex, a database named
+# sales.eu was reported with --dbname salesXeu and a name with a [ was a
+# fatal error.
 
 my $pgbadger = File::Spec->rel2abs('pgbadger');
 my $dir = tempdir(CLEANUP => 1);
@@ -43,10 +46,10 @@ sub databases
 }
 
 my %tests = (
-	'dbname'  => [['-d', 'crm'], ['--dbname', 'crm']],
-	'dbuser'  => [['-u', 'bob'], ['--dbuser', 'bob']],
-	'appname' => [['-N', 'batch'], ['--appname', 'batch']],
-	'client'  => [['-c', '10.0.0.2'], ['--dbclient', '10.0.0.2']],
+	'dbname'  => [['-d', 'crm'], ['--dbname', 'crm'], ['--include-db', 'crm']],
+	'dbuser'  => [['-u', 'bob'], ['--dbuser', 'bob'], ['--include-user', 'bob']],
+	'appname' => [['-N', 'batch'], ['--appname', 'batch'], ['--include-appname', 'batch'], ['--include-app', 'batch']],
+	'client'  => [['-c', '10.0.0.2'], ['--dbclient', '10.0.0.2'], ['--include-client', '10.0.0.2']],
 );
 foreach my $t (sort keys %tests)
 {
@@ -57,17 +60,17 @@ foreach my $t (sort keys %tests)
 }
 
 # Several values, in several options or separated by commas
-is(databases('multi1', '--dbname', 'shop', '--dbname', 'crm'), 'crm shop', 'several --dbname');
-is(databases('multi2', '--dbuser', 'alice,bob'), 'crm shop', 'comma separated --dbuser');
+is(databases('multi1', '--include-db', 'shop', '--include-db', 'crm'), 'crm shop', 'several --include-db');
+is(databases('multi2', '--include-user', 'alice,bob'), 'crm shop', 'comma separated --include-user');
 
 # Exact comparison of names with regex special characters
-is(databases('regex1', '--dbname', 'salesXeu'), 'salesXeu', 'database name with a dot in the log');
-is(databases('regex2', '--dbuser', 'appX1'), 'salesXeu', 'user name with a dot in the log');
-is(databases('regex3', '--appname', 'etl[x]'), 'sales.eu', 'application name with brackets');
-is(databases('regex4', '--dbclient', '10x0x0x3'), 'salesXeu', 'client with dots in the log');
-is(databases('regex5', '--dbname', 'db[1'), 'db[1', 'database name with a bracket');
-is(databases('regex6', '--dbuser', 'user[1'), 'db[1', 'user name with a bracket');
-is(databases('regex7', '--exclude-user', 'appX1', '--dbname', 'sales.eu,salesXeu'), 'sales.eu', 'excluded user name with a dot in the log');
-is(databases('case', '--dbname', 'CRM'), 'crm', 'database names compared without case');
+is(databases('regex1', '--include-db', 'salesXeu'), 'salesXeu', 'database name with a dot in the log');
+is(databases('regex2', '--include-user', 'appX1'), 'salesXeu', 'user name with a dot in the log');
+is(databases('regex3', '--include-app', 'etl[x]'), 'sales.eu', 'application name with brackets');
+is(databases('regex4', '--include-client', '10x0x0x3'), 'salesXeu', 'client with dots in the log');
+is(databases('regex5', '--include-db', 'db[1'), 'db[1', 'database name with a bracket');
+is(databases('regex6', '--include-user', 'user[1'), 'db[1', 'user name with a bracket');
+is(databases('regex7', '--exclude-user', 'appX1', '--include-db', 'sales.eu,salesXeu'), 'sales.eu', 'excluded user name with a dot in the log');
+is(databases('case', '--include-db', 'CRM'), 'crm', 'database names compared without case');
 
 done_testing();

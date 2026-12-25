@@ -532,9 +532,9 @@ my $result = GetOptions(
 	"a|average=i"              => \$avg_minutes,
 	"A|histo-average=i"        => \$histo_avg_minutes,
 	"b|begin=s"                => \$from,
-	"c|dbclient=s"             => \@dbclient,
+	"c|dbclient|include-client=s" => \@dbclient,
 	"C|nocomment!"             => \$remove_comment,
-	"d|dbname=s"               => \@dbname,
+	"d|dbname|include-db=s"    => \@dbname,
 	"D|dns-resolv!"            => \$dns_resolv,
 	"e|end=s"                  => \$to,
 	"E|explode!"               => \$report_per_database,
@@ -550,7 +550,7 @@ my $result = GetOptions(
 	"L|logfile-list=s"         => \$logfile_list,
 	"m|maxlength=i"            => \$maxlength,
 	"M|no-multiline!"          => \$nomultiline,
-	"N|appname=s"              => \@dbappname,
+	"N|appname|include-appname|include-app=s" => \@dbappname,
 	"o|outfile=s"              => \@outfiles,
 	"O|outdir=s"               => \$outdir,
 	"p|prefix=s"               => \$log_line_prefix,
@@ -563,7 +563,7 @@ my $result = GetOptions(
 	"S|select-only!"           => \$select_only,
 	"t|top=i"                  => \$top,
 	"T|title=s"                => \$report_title,
-	"u|dbuser=s"               => \@dbuser,
+	"u|dbuser|include-user=s"  => \@dbuser,
 	"U|exclude-user=s"         => \@exclude_user,
 	"v|verbose!"               => \$debug,
 	"V|version!"               => \$ver,
@@ -2195,8 +2195,10 @@ Options:
     -b | --begin datetime  : start date/time for the data to be parsed in log
                              (either a timestamp or a time)
     -c | --dbclient host   : only report on entries for the given client host.
+                             Alias: --include-client. Can be used multiple times.
     -C | --nocomment       : remove comments like /* ... */ from queries.
     -d | --dbname database : only report on entries for the given database.
+                             Alias: --include-db. Can be used multiple times.
     -D | --dns-resolv      : client ip addresses are replaced by their DNS name.
                              Be warned that this can really slow down pgBadger.
     -e | --end datetime    : end date/time for the data to be parsed in log
@@ -2233,7 +2235,9 @@ Options:
 			     the given size. Default truncate size is $maxlength.
     -M | --no-multiline    : do not collect multiline statements to avoid garbage
 			     especially on errors that generate a huge report.
-    -N | --appname name    : only report on entries for given application name
+    -N | --appname name    : only report on entries for given application name.
+                             Alias: --include-appname or --include-app. Can be
+                             used multiple times.
     -o | --outfile filename: define the filename for the output. Default depends
 			     on the output format: out.html, out.txt, out.bin,
 			     or out.json. This option can be used multiple times
@@ -2265,6 +2269,7 @@ Options:
     -t | --top number      : number of queries to store/display. Default: 20.
     -T | --title string    : change title of the HTML page report.
     -u | --dbuser username : only report on entries for the given user.
+                             Alias: --include-user. Can be used multiple times.
     -U | --exclude-user username : exclude entries for the specified user from
 			     report. Can be used multiple time.
     -v | --verbose         : enable verbose or debug mode. Disabled by default.

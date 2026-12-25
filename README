@@ -21,8 +21,10 @@ SYNOPSIS
         -b | --begin datetime  : start date/time for the data to be parsed in log
                                  (either a timestamp or a time)
         -c | --dbclient host   : only report on entries for the given client host.
+                                 Alias: --include-client. Can be used multiple times.
         -C | --nocomment       : remove comments like /* ... */ from queries.
         -d | --dbname database : only report on entries for the given database.
+                                 Alias: --include-db. Can be used multiple times.
         -D | --dns-resolv      : client ip addresses are replaced by their DNS name.
                                  Be warned that this can really slow down pgBadger.
         -e | --end datetime    : end date/time for the data to be parsed in log
@@ -59,7 +61,9 @@ SYNOPSIS
                                  the given size. Default truncate size is 100000.
         -M | --no-multiline    : do not collect multiline statements to avoid garbage
                                  especially on errors that generate a huge report.
-        -N | --appname name    : only report on entries for given application name
+        -N | --appname name    : only report on entries for given application name.
+                                 Alias: --include-appname or --include-app. Can be
+                                 used multiple times.
         -o | --outfile filename: define the filename for the output. Default depends
                                  on the output format: out.html, out.txt, out.bin,
                                  or out.json. This option can be used multiple times
@@ -91,6 +95,7 @@ SYNOPSIS
         -t | --top number      : number of queries to store/display. Default: 20.
         -T | --title string    : change title of the HTML page report.
         -u | --dbuser username : only report on entries for the given user.
+                                 Alias: --include-user. Can be used multiple times.
         -U | --exclude-user username : exclude entries for the specified user from
                                  report. Can be used multiple time.
         -v | --verbose         : enable verbose or debug mode. Disabled by default.
