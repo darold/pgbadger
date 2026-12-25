@@ -377,6 +377,12 @@ my $opt_timezone            = 0;
 my $pgbouncer_only          = 0;
 my $rebuild                 = 0;
 my $week_start_monday       = 0;
+my $query_history           = 30;
+my %query_history_seen      = ();
+my $query_history_ndays     = 0;
+my $period_first_day        = '';
+my $period_bindir           = '';
+my $QUERY_INDEX_FILE        = 'queries.idx';
 my $iso_week_number         = 0;
 my $use_sessionid_as_pid    = 0;
 my $dump_normalized_only    = 0;
@@ -611,6 +617,7 @@ my $result = GetOptions(
 	'rebuild!'		   => \$rebuild,
 	'pgbouncer-only!'	   => \$pgbouncer_only,
 	'start-monday!'	           => \$week_start_monday,
+	'query-history=i'          => \$query_history,
 	'iso-week-number!'	   => \$iso_week_number,
 	'normalized-only!'	   => \$dump_normalized_only,
 	'log-timezone=f'	   => \$opt_log_timezone,
@@ -658,14 +665,16 @@ if (!-d "$TMP_DIR")
 	die("Can not use temporary directory $TMP_DIR.\n");
 }
 
-# Try to load Digest::MD5 when asked
-if ($enable_checksum)
+# Load Digest::MD5, it is needed by --enable-checksum and by the query history
+# of the incremental mode (--query-history)
+if (eval {require Digest::MD5;1} ne 1)
 {
-	if (eval {require Digest::MD5;1} ne 1) {
-		die("Can not load Perl module Digest::MD5.\n");
-	} else {
-		Digest::MD5->import('md5_hex');
-	}
+	die("Can not load Perl module Digest::MD5.\n") if ($enable_checksum);
+	$query_history = 0;
+}
+else
+{
+	Digest::MD5->import('md5_hex');
 }
 
 # Check if another process is already running
@@ -2139,6 +2148,7 @@ elsif (!$incremental || !$noreport)
 
 		# Binary files given as input are not ours, do not merge anything
 		&merge_finished_days() if (!grep(/\.bin$/i, @given_log_files));
+		&consolidate_finished_query_index() if (!grep(/\.bin$/i, @given_log_files));
 
 		&build_incremental_reports(@build_directories);
 	} else {
@@ -2391,6 +2401,10 @@ Options:
                              execution of pgBadger. Default: pgbadger.pid
     --pie-limit num	   : pie data lower than num% will show a sum instead.
     --prettify-json	   : use it if you want json output to be prettified.
+    --query-history N      : in incremental mode, show for each query of the
+                             top lists on how many of the N previous days with
+                             logs it was seen, or that it is new. Default 30,
+                             0 to disable.
     --rebuild              : used to rebuild all html reports in incremental
                              output directories where there's binary data files.
     --start-monday	   : in incremental mode, calendar weeks start on
@@ -3168,6 +3182,25 @@ sub build_incremental_reports
 
 	my %weeks_directories = ();
 	$failed_children = 0;
+
+	# Index of the queries of the previous days for the query history
+	if ($query_history)
+	{
+		my %history = ();
+		foreach my $bpath (@build_directories)
+		{
+			my $bindir = ($bpath =~ m#^(.*)/\d+-\d+-\d+$#) ? $1 : $outdir;
+			next if ($bpath !~ /(\d+-\d+-\d+)$/);
+			my $day = $1;
+			# The first day of the week of the day for the weekly report
+			my @wdays = &get_week_days(&get_week_id(split(/-/, $day)));
+			$history{$bindir}{$_} = 1 foreach (&get_query_history_days($day), &get_query_history_days($wdays[0]));
+		}
+		foreach my $bindir (keys %history) {
+			&build_missing_query_index($bindir, sort keys %{$history{$bindir}});
+		}
+	}
+
 	foreach my $bpath (sort @build_directories)
 	{
 		my $binpath = '';
@@ -3235,6 +3268,224 @@ sub build_incremental_reports
 # Files starting with a dot are ignored when binary files are loaded. If the
 # process is stopped, recover_interrupted_merges() cancels or terminates the
 # merge at next run, data are never lost or counted twice.
+####
+# Query history (--query-history). Each binary file of the incremental mode has
+# an index file with the same name and the .idx extension: a line per query
+# seen in the binary file, with the MD5 of the database and the MD5 of the
+# normalized query separated by a tabulation. The index files of a finished
+# day are consolidated into file queries.idx. When a report is built, the
+# index files of the previous days tell on how many days each query of the
+# top lists was seen.
+####
+
+# Write the index of the queries currently in memory into the given file
+sub write_query_index
+{
+	my $file = shift;
+
+	return if (!$query_history);
+
+	my %lines = ();
+	foreach my $db (keys %normalyzed_info, keys %prepare_info, keys %bind_info)
+	{
+		my $dbmd5 = md5_hex($db);
+		foreach my $q (keys %{$normalyzed_info{$db}}, keys %{$prepare_info{$db}}, keys %{$bind_info{$db}}) {
+			$lines{"$dbmd5\t" . md5_hex($q)} = 1;
+		}
+	}
+	my $out = new IO::File ">$file.tmp";
+	if (not defined $out)
+	{
+		&logmsg('WARNING', "can't write query index $file, $!");
+		return;
+	}
+	print $out map { "$_\n" } sort keys %lines;
+	$out->close;
+	rename("$file.tmp", $file) or &logmsg('WARNING', "can't rename $file.tmp into $file, $!");
+}
+
+# Return the index files of the directory of a day
+sub get_query_index_files
+{
+	my $dir = shift;
+
+	opendir(my $dh, $dir) or return ();
+	my @files = sort grep { !/^\./ && /\.idx$/ } readdir($dh);
+	closedir($dh);
+
+	return @files;
+}
+
+# Replace all index files of the directory of a finished day by a single one
+sub consolidate_query_index
+{
+	my $dir = shift;
+
+	my @files = &get_query_index_files($dir);
+	return if ($#files < 0 || ($#files == 0 && $files[0] eq $QUERY_INDEX_FILE));
+
+	my %lines = ();
+	foreach my $f (@files)
+	{
+		open(my $in, '<', "$dir/$f") or return;
+		while (my $l = <$in>) {
+			$lines{$l} = 1;
+		}
+		close($in);
+	}
+	open(my $out, '>', "$dir/.$QUERY_INDEX_FILE.tmp") or return;
+	print $out sort keys %lines;
+	close($out);
+	# If pgbadger stops before the removal of the old files they are only
+	# read twice, this has no consequence.
+	return if (!rename("$dir/.$QUERY_INDEX_FILE.tmp", "$dir/$QUERY_INDEX_FILE"));
+	foreach my $f (@files) {
+		unlink("$dir/$f") if ($f ne $QUERY_INDEX_FILE);
+	}
+}
+
+# Consolidate the index files of the finished days, all days but the last one
+sub consolidate_finished_query_index
+{
+	return if (!$query_history || !$outdir);
+
+	my @days = &get_binary_days();
+	pop(@days);
+	foreach my $day (@days)
+	{
+		(my $dir = "$outdir/$day") =~ s/(\d+)-(\d+)-(\d+)$/$1\/$2\/$3/;
+		&consolidate_query_index($dir);
+	}
+}
+
+# Build the index of the days of the given list (YYYY-MM-DD) that have binary
+# files but no index, the binary files were written by a pgBadger without the
+# query history. Each day is loaded by a child process to release the memory.
+sub build_missing_query_index
+{
+	my ($bindir, @days) = @_;
+
+	return if (!$query_history);
+
+	my @todo = ();
+	foreach my $day (@days)
+	{
+		(my $dir = "$bindir/$day") =~ s/(\d+)-(\d+)-(\d+)$/$1\/$2\/$3/;
+		next if (!-d $dir || &get_query_index_files($dir));
+		opendir(my $dh, $dir) or next;
+		my @bin = grep { !/^\./ && /\.bin$/ } readdir($dh);
+		closedir($dh);
+		push(@todo, [$day, $dir]) if ($#bin >= 0);
+	}
+	return if ($#todo < 0);
+
+	&logmsg('LOG', "Ok, building the query index of " . scalar(@todo) . " day(s) for the query history...");
+	foreach my $d (@todo)
+	{
+		my ($day, $dir) = @$d;
+		my $build = sub {
+			my %dblist = %DBLIST;
+			&init_stats_vars();
+			&load_binary_days($bindir, $day);
+			&write_query_index("$dir/$QUERY_INDEX_FILE");
+			&init_stats_vars();
+			%DBLIST = %dblist;
+			return 0;
+		};
+		if ($nofork || $^O =~ /MSWin32|dos/i) {
+			&$build();
+			next;
+		}
+		while (scalar keys %RUNNING_PIDS >= ($report_jobs || 1)) {
+			&reap_children();
+		}
+		spawn sub { return &$build(); };
+	}
+	while (scalar keys %RUNNING_PIDS > 0) {
+		&reap_children();
+	}
+}
+
+# Return the days (YYYY-MM-DD) of the query history window of a period
+# starting on the given day: the $query_history days before.
+sub get_query_history_days
+{
+	my $first = shift;
+
+	return () if (!$query_history || $first !~ /^(\d{4})-(\d{2})-(\d{2})$/);
+	my $start = &epoch_day($1, $2, $3);
+
+	return map { &epoch_day_date($start - $_) } (1 .. $query_history);
+}
+
+# Load the query history of a database for the period being reported, see
+# $period_first_day and $period_bindir.
+sub load_query_history
+{
+	my $curdb = shift;
+
+	%query_history_seen = ();
+	$query_history_ndays = 0;
+	return if (!$incremental || !$query_history || !$period_first_day || !$period_bindir);
+
+	my $dbmd5 = md5_hex($curdb);
+	foreach my $day (&get_query_history_days($period_first_day))
+	{
+		(my $dir = "$period_bindir/$day") =~ s/(\d+)-(\d+)-(\d+)$/$1\/$2\/$3/;
+		my @files = &get_query_index_files($dir);
+		next if ($#files < 0);
+		$query_history_ndays++;
+		my %day = ();
+		foreach my $f (@files)
+		{
+			open(my $in, '<', "$dir/$f") or next;
+			while (my $l = <$in>)
+			{
+				chomp($l);
+				my ($d, $q) = split(/\t/, $l);
+				$day{$q} = 1 if ($d eq $dbmd5);
+			}
+			close($in);
+		}
+		$query_history_seen{$_}++ foreach (keys %day);
+	}
+}
+
+# Return the number of previous days a query was seen and the number of days
+# with logs, an empty list when there is no history. $normalized tells if the
+# query is already normalized.
+sub query_history_count
+{
+	my ($q, $normalized) = @_;
+
+	return () if (!$query_history_ndays || !defined $q);
+	$q = &normalize_query($q) if (!$normalized);
+
+	return ($query_history_seen{md5_hex($q)} || 0, $query_history_ndays);
+}
+
+# Badge showing the query history of a query of a top list in HTML reports
+sub query_history_badge
+{
+	my ($n, $ndays) = &query_history_count(@_);
+
+	return '' if (!$ndays);
+	if (!$n) {
+		return qq{ <span class="label label-danger" title="Not seen in the $ndays previous days with logs">new</span>};
+	}
+	return qq{ <span class="label label-default" title="Seen on $n of the $ndays previous days with logs">$n/$ndays</span>};
+}
+
+# Query history of a query of a top list in text reports
+sub query_history_text
+{
+	my ($n, $ndays) = &query_history_count(@_);
+
+	return '' if (!$ndays);
+	return ' [new]' if (!$n);
+	return " [seen $n/$ndays]";
+}
+
 ####
 sub merge_finished_days
 {
@@ -3520,6 +3771,10 @@ sub build_period_report
 	# From now binary data are only loaded to build reports
 	$group_minutes = &can_group_minutes();
 
+	# Days and binary files used by the query history, see load_query_history()
+	$period_first_day = $days[0] || '';
+	$period_bindir = $bindir;
+
 	if ($report_jobs > 1 && !$report_per_database)
 	{
 		&wait_report_processes($report_jobs);
@@ -3570,6 +3825,9 @@ sub write_period_report
 
 	#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
 	my $tmp_dir = "$destdir/" . &db_path_name($db, 1, "$destdir/");
+
+	# On how many previous days the queries of the top lists were seen
+	&load_query_history($db);
 	$tmp_dir = $destdir if (!$report_per_database);
 
 	# Generate reports for each specified output format
@@ -3660,6 +3918,7 @@ sub build_cumulative_report
 		&logmsg('DEBUG', "reading statistics of $day from $outdir");
 	}
 
+	&build_missing_query_index($outdir, &get_query_history_days($days[0])) if ($#days >= 0);
 	&build_period_report($label, $rel_path, '../..', $outdir, @days);
 	&wait_report_processes(1);
 
@@ -3818,7 +4077,8 @@ sub cleanup_directory_bin
 	my ($dir, $remove_dir) = @_;
 
 	if (opendir(DIR, "$dir")) {
-		my @todel = grep { $_ =~ /\.bin$/i } readdir(DIR);
+		# Remove the index files of the query history with the binary files
+		my @todel = grep { $_ =~ /\.(bin|idx)$/i } readdir(DIR);
 		closedir DIR;
 		map { unlink("$dir/$_"); } @todel;
 		rmdir("$dir") if ($remove_dir);
@@ -5244,6 +5504,7 @@ sub process_file
 			}
 			&dump_as_binary($fhb);
 			$fhb->close;
+			&write_query_index("$outdir/$bpath/$incr_date-$filenum.idx");
 		}
 
 	}
@@ -6333,6 +6594,7 @@ sub check_incremental_position
 			}
 			&dump_as_binary($fhb);
 			$fhb->close;
+			&write_query_index("$outdir/$bpath/$incr_date-$filenum.idx");
 			$incr_date = $cur_date;
 			&init_stats_vars();
 		}
@@ -7482,7 +7744,7 @@ Report not supported by text format
 			print $fh ($i + 1), ")   ", $top_locked_queries[$i]->[1], " - ", &convert_time($top_locked_queries[$i]->[2]),
 			" - ", &convert_time($top_locked_queries[$i]->[3]), "/", &convert_time($top_locked_queries[$i]->[4]), "/",
 			&convert_time(($top_locked_queries[$i]->[2] / $top_locked_queries[$i]->[1])),
-			" - ", $top_locked_queries[$i]->[0], "\n";
+			" - ", $top_locked_queries[$i]->[0], &query_history_text($top_locked_queries[$i]->[0], 1), "\n";
 			print $fh "--\n";
 			my $k = $top_locked_queries[$i]->[0];
 			my $j = 1;
@@ -7519,7 +7781,7 @@ Report not supported by text format
 			$db .= ", queryid: $top_locked_info{$curdb}[$i]->[7]" if ($top_locked_info{$curdb}[$i]->[7]);
 			$db =~ s/^, / - /;
 			print $fh ($i + 1), ")   ", &convert_time($top_locked_info{$curdb}[$i]->[0]),
-			"  $ttl$db - ", &anonymize_query($top_locked_info{$curdb}[$i]->[2]), "\n";
+			"  $ttl$db - ", &anonymize_query($top_locked_info{$curdb}[$i]->[2]), &query_history_text($top_locked_info{$curdb}[$i]->[2], 0), "\n";
 			print $fh "--\n";
 		}
 		print $fh "\n";
@@ -7548,7 +7810,7 @@ Report not supported by text format
 			" - ", &comma_numbers($top_temporary[$i]->[3]),
 			"/", &comma_numbers($top_temporary[$i]->[4]), "/",
 			&comma_numbers(sprintf("%.2f", $top_temporary[$i]->[2] / $top_temporary[$i]->[1])),
-			" - ", &anonymize_query($top_temporary[$i]->[0]), "\n";
+			" - ", &anonymize_query($top_temporary[$i]->[0]), &query_history_text($top_temporary[$i]->[0], 1), "\n";
 			print $fh "--\n";
 			my $k = $top_temporary[$i]->[0];
 			if (scalar keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
@@ -7588,7 +7850,7 @@ Report not supported by text format
 			$db .= ", queryid: $top_tempfile_info{$curdb}[$i]->[8]" if ($top_tempfile_info{$curdb}[$i]->[8]);
 			$db =~ s/^, / - /;
 			print $fh ($i + 1), ")   ", &comma_numbers($top_tempfile_info{$curdb}[$i]->[0]),
-			" - $ttl$db - ", &anonymize_query($top_tempfile_info{$curdb}[$i]->[2]), "\n";
+			" - $ttl$db - ", &anonymize_query($top_tempfile_info{$curdb}[$i]->[2]), &query_history_text($top_tempfile_info{$curdb}[$i]->[2], 0), "\n";
 		}
 		print $fh "\n";
 	}
@@ -7611,7 +7873,7 @@ Report not supported by text format
 		for (my $i = 0 ; $i <= $#top_cancelled ; $i++) {
 			last if ($i > $end_top);
 			print $fh $idx, ")   ",
-			$top_cancelled[$i]->[1], " - ", $top_cancelled[$i]->[0], "\n";
+			$top_cancelled[$i]->[1], " - ", $top_cancelled[$i]->[0], &query_history_text($top_cancelled[$i]->[0], 1), "\n";
 			print $fh "--\n";
 			my $k = $top_cancelled[$i]->[0];
 			if (scalar keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
@@ -7650,7 +7912,7 @@ Report not supported by text format
 			$db .= ", queryid: $top_cancelled_info{$curdb}[$i]->[7]" if ($top_cancelled_info{$curdb}[$i]->[7]);
 			$db =~ s/^, / - /;
 			print $fh ($i + 1), ")   ", &comma_numbers($top_cancelled_info{$curdb}[$i]->[0]),
-			" - $ttl$db - ", &anonymize_query($top_cancelled_info{$curdb}[$i]->[2]), "\n";
+			" - $ttl$db - ", &anonymize_query($top_cancelled_info{$curdb}[$i]->[2]), &query_history_text($top_cancelled_info{$curdb}[$i]->[2], 0), "\n";
 		}
 		print $fh "\n";
 	}
@@ -7668,7 +7930,7 @@ Report not supported by text format
 			$db .= ", queryid: $top_slowest{$curdb}[$i]->[9]" if ($top_slowest{$curdb}[$i]->[9]);
 			$db .= ", bind query: yes" if ($top_slowest{$curdb}[$i]->[7]);
 			$db =~ s/^, //;
-			print $fh $i + 1, ") " . &convert_time($top_slowest{$curdb}[$i]->[0]) . "$db - " . &anonymize_query($top_slowest{$curdb}[$i]->[2]) . "\n";
+			print $fh $i + 1, ") " . &convert_time($top_slowest{$curdb}[$i]->[0]) . "$db - " . &anonymize_query($top_slowest{$curdb}[$i]->[2]) . &query_history_text($top_slowest{$curdb}[$i]->[2], 0) . "\n";
 			print $fh "--\n";
 		}
 
@@ -7693,7 +7955,7 @@ Report not supported by text format
 				. &convert_time($normalyzed_info{$curdb}{$k}{min}) . "/"
 				. &convert_time($normalyzed_info{$curdb}{$k}{max}) . "/"
 				. &convert_time($normalyzed_info{$curdb}{$k}{average})
-				. " - $q\n";
+				. " - $q" . &query_history_text($k, 1) . "\n";
 			print $fh "--\n";
 			my $j = 1;
 			foreach my $d (sort {$b <=> $a} keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
@@ -7735,7 +7997,7 @@ Report not supported by text format
 				. &convert_time($normalyzed_info{$curdb}{$k}{min}) . "/"
 				. &convert_time($normalyzed_info{$curdb}{$k}{max}) . "/"
 				. &convert_time($normalyzed_info{$curdb}{$k}{duration} / $normalyzed_info{$curdb}{$k}{count})
-				. " - $q\n";
+				. " - $q" . &query_history_text($k, 1) . "\n";
 			print $fh "--\n";
 			my $i = 1;
 			foreach my $d (sort {$b <=> $a} keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
@@ -7777,7 +8039,7 @@ Report not supported by text format
 				. &convert_time($normalyzed_info{$curdb}{$k}{average}) . " - "
 				. &comma_numbers($normalyzed_info{$curdb}{$k}{count}) . " - "
 				. &convert_time($normalyzed_info{$curdb}{$k}{duration})
-				. " - $q\n";
+				. " - $q" . &query_history_text($k, 1) . "\n";
 			print $fh "--\n";
 			my $i = 1;
 			foreach my $d (sort {$b <=> $a} keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
@@ -13286,6 +13548,7 @@ sub print_lock_queries_report
 		my $query = &highlight_code(&anonymize_query($top_locked_queries[$i]->[0]));
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($top_locked_queries[$i]->[0]) if ($enable_checksum);
+		$md5 .= &query_history_badge($top_locked_queries[$i]->[0], 1);
 		my $example = qq{<p><button type="button" class="btn btn-default btn-xs" data-toggle="collapse" data-target="#queries-most-frequent-waiting-examples-rank-$rank">Examples</button></p>};
 		my $k = $top_locked_queries[$i]->[0];
 		$example = '' if (scalar keys %{$normalyzed_info{$curdb}{$k}{samples}} == 0);
@@ -13383,6 +13646,7 @@ sub print_lock_queries_report
 		my $query = &highlight_code(&anonymize_query($top_locked_info{$curdb}[$i]->[2]));
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($top_locked_info{$curdb}[$i]->[2]) if ($enable_checksum);
+		$md5 .= &query_history_badge($top_locked_info{$curdb}[$i]->[2], 0);
 		my $details = "[ <b>Date:</b> " . ($top_locked_info{$curdb}[$i]->[1] || '');
 		$details .= " - <b>Database</b>: $top_locked_info{$curdb}[$i]->[3]" if ($top_locked_info{$curdb}[$i]->[3]);
 		$details .= " - <b>User:</b> $top_locked_info{$curdb}[$i]->[4]" if ($top_locked_info{$curdb}[$i]->[4]);
@@ -13465,6 +13729,7 @@ sub print_tempfile_report
 			my $query = &highlight_code(&anonymize_query($top_temporary[$i]->[0]));
 			my $md5 = '';
 			$md5 = 'md5: ' . md5_hex($top_temporary[$i]->[0]) if ($enable_checksum);
+			$md5 .= &query_history_badge($top_temporary[$i]->[0], 1);
 			my $example = qq{<p><button type="button" class="btn btn-default btn-xs" data-toggle="collapse" data-target="#queries-generating-most-temporary-files-examples-rank-$rank">Examples</button></p>};
 			my $k = $top_temporary[$i]->[0];
 			$example = '' if (scalar keys %{$normalyzed_info{$curdb}{$k}{samples}} == 0);
@@ -13568,6 +13833,7 @@ sub print_tempfile_report
 			my $query = &highlight_code(&anonymize_query($top_tempfile_info{$curdb}[$i]->[2]));
 			my $md5 = '';
 			$md5 = 'md5: ' . md5_hex($top_tempfile_info{$curdb}[$i]->[2]) if ($enable_checksum);
+			$md5 .= &query_history_badge($top_tempfile_info{$curdb}[$i]->[2], 0);
 			print $fh qq{
 				<tr>
 				<td>$rank</td>
@@ -13626,6 +13892,7 @@ sub print_cancelled_report
 			my $query = &highlight_code($top_cancelled[$i]->[0]);
 			my $md5 = '';
 			$md5 = 'md5: ' . md5_hex($top_cancelled[$i]->[0]) if ($enable_checksum);
+			$md5 .= &query_history_badge($top_cancelled[$i]->[0], 1);
 			my $example = qq{<p><button type="button" class="btn btn-default btn-xs" data-toggle="collapse" data-target="#queries-generating-most-cancellation-examples-rank-$rank">Examples</button></p>};
 			my $k = $top_cancelled[$i]->[0];
 			$example = '' if (scalar keys %{$normalyzed_info{$curdb}{$k}{samples}} == 0);
@@ -13719,6 +13986,7 @@ sub print_cancelled_report
 			my $query = &highlight_code(&anonymize_query($top_cancelled_info{$curdb}[$i]->[2]));
 			my $md5 = '';
 			$md5 = 'md5: ' . md5_hex($top_cancelled_info{$curdb}[$i]->[2]) if ($enable_checksum);
+			$md5 .= &query_history_badge($top_cancelled_info{$curdb}[$i]->[2], 0);
 			print $fh qq{
 				<tr>
 				<td>$rank</td>
@@ -13845,6 +14113,7 @@ sub print_slowest_individual_queries
 		my $query = &highlight_code(&anonymize_query($top_slowest{$curdb}[$i]->[2]));
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($top_slowest{$curdb}[$i]->[2]) if ($enable_checksum);
+		$md5 .= &query_history_badge($top_slowest{$curdb}[$i]->[2], 0);
 		print $fh qq{
 				<tr>
 				<td>$rank</td>
@@ -13909,6 +14178,7 @@ sub print_time_consuming
 		my $query = &highlight_code($k);
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($k) if ($enable_checksum);
+		$md5 .= &query_history_badge($k, 1);
 		my $details = '';
 		my %hourly_count = ();
 		my %hourly_duration = ();
@@ -14165,6 +14435,7 @@ sub print_most_frequent
 		my $query = &highlight_code($k);
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($k) if ($enable_checksum);
+		$md5 .= &query_history_badge($k, 1);
 		my %hourly_count = ();
 		my %hourly_duration = ();
 		my $days = 0;
@@ -14422,6 +14693,7 @@ sub print_slowest_queries
 		my $query = &highlight_code($k);
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($k) if ($enable_checksum);
+		$md5 .= &query_history_badge($k, 1);
 		my $details = '';
 		my %hourly_count = ();
 		my %hourly_duration = ();
@@ -14680,6 +14952,7 @@ sub print_prepare_consuming
 		my $query = &highlight_code(&anonymize_query($k));
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($k) if ($enable_checksum);
+		$md5 .= &query_history_badge($k, 1);
 		my $details = '';
 		my %hourly_count = ();
 		my %hourly_duration = ();
@@ -14930,6 +15203,7 @@ sub print_bind_consuming
 		my $query = &highlight_code(&anonymize_query($k));
 		my $md5 = '';
 		$md5 = 'md5: ' . md5_hex($k) if ($enable_checksum);
+		$md5 .= &query_history_badge($k, 1);
 		my $details = '';
 		my %hourly_count = ();
 		my %hourly_duration = ();
@@ -17573,6 +17847,20 @@ sub dump_as_json
 		'top_tempfile_info' => \%top_tempfile_info,
 		'top_locked_info' => \%top_locked_info
 	};
+
+	# Query history: on how many of the previous days with logs each
+	# normalized query was seen, the key is the MD5 of the normalized query
+	my $curdb = shift;
+	if ($query_history_ndays && $curdb)
+	{
+		my %seen = ();
+		foreach my $q (keys %{$normalyzed_info{$curdb}}) {
+			my $m = md5_hex($q);
+			$seen{$m} = $query_history_seen{$m} || 0;
+		}
+		$perl_hash->{query_history} = { 'days' => $query_history_ndays, 'seen' => \%seen };
+	}
+
 	my $json = undef;
 	if (!$json_prettify) {
 		$json = encode_json($perl_hash) || localdie ("Encode stats objects to JSON failed!\n");

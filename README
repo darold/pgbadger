@@ -227,6 +227,10 @@ SYNOPSIS
                                  execution of pgBadger. Default: pgbadger.pid
         --pie-limit num        : pie data lower than num% will show a sum instead.
         --prettify-json        : use it if you want json output to be prettified.
+        --query-history N      : in incremental mode, show for each query of the
+                                 top lists on how many of the N previous days with
+                                 logs it was seen, or that it is new. Default 30,
+                                 0 to disable.
         --rebuild              : used to rebuild all html reports in incremental
                                  output directories where there's binary data files.
         --start-monday         : in incremental mode, calendar weeks start on
@@ -758,6 +762,19 @@ INCREMENTAL REPORTS
     last days of December can be in week 01 of the next year and the first
     days of January in the last week of the previous year. The report of a
     week is stored into directory YEAR/week-NN of the year of the week.
+
+    Each query of the top lists of the incremental reports shows on how many of
+    the previous days with logs it was seen, for example 28/30, or that it is
+    new, to find easily the queries that were not executed before. Daily and
+    weekly reports are compared with the 30 days before their first day, use
+    option --query-history to change this number or 0 to disable it. The queries
+    of each binary file are listed into an index file with the same name and the
+    .idx extension, the index files of the finished days are consolidated into
+    file queries.idx. They are built from the binary files when they are missing,
+    for example for the days parsed by an older version of pgBadger. A query is
+    only seen when it is logged, see log_min_duration_statement, and queries are
+    compared using their normalized form. The index files are removed with the
+    binary files by the retention (option -R).
 
     Each daily report has links at the end of its menu to the reports of the
     previous and next days having a report, and each weekly report to the
