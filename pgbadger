@@ -917,8 +917,9 @@ $img_format = 'jpeg' if ($img_format eq 'jpg');
 $img_format = 'png' if ($img_format ne 'jpeg');
 
 # Extract the output directory from outfile so that graphs will
-# be created in the same directory
-if ($current_out_file ne '-')
+# be created in the same directory. With multiple outputs it is a
+# temporary file, the reports must not be written next to it.
+if ($current_out_file ne '-' && ($outdir || $incremental || $#outfiles < 1))
 {
 	if (!$html_outdir && !$outdir)
 	{
@@ -3563,7 +3564,7 @@ sub write_resources
 	my $major_version = $VERSION;
 	$major_version =~ s/\..*//;
 
-	my $rscdir = $html_outdir || $outdir;
+	my $rscdir = $html_outdir || $outdir || dirname((grep(/\.html?$/i, @outfiles))[0] || '');
 	while (my $l = <DATA>)
 	{
 		last if ($l =~ /^__END__$/);
