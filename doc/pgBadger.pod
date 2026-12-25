@@ -730,10 +730,12 @@ The main index file will show a dropdown menu per week with a link to each
 week report and links to daily reports of each week.
 
 Each daily report has links at the end of its menu to the reports of the
-previous and next days having a report. The list of these days is stored
-into file pgbadger_days.js of the output directory, updated at each run, so
-the links of the reports already built follow the new days. The links need
-JavaScript and are not shown if this file can not be loaded.
+previous and next days having a report, and each weekly report to the
+reports of the previous and next weeks. The list of these days and weeks is
+stored into file pgbadger_reports.js of the output directory, updated at
+each run, so the links of the reports already built follow the new days and
+weeks. The links need JavaScript and are not shown if this file can not be
+loaded.
 
 For example, if you run pgBadger as follows based on a daily rotated file:
 
