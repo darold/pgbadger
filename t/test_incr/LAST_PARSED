@@ -1,1 +1,0 @@
-2017-09-06 09:01:28	117771	2017-09-06 09:01:28 UTC [352]: [3869-1] user=postgres,db=postgres,app=pgbench,client=172.23.0.1 LOG:  duration: 0.591 ms  statement: SELECT abalance FROM pgbench_accounts WHERE aid = 516629;
