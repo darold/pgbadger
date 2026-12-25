@@ -360,6 +360,8 @@ my %current_sessions        = ();
 my %pgb_current_sessions    = ();
 my $incr_date               = '';
 my $last_incr_date          = '';
+my $day_report_date         = '';
+my $DAYS_LIST_FILE          = 'pgbadger_days.js';
 my $anonymize               = 0;
 my $noclean                 = 0;
 my $retention               = 0;
@@ -3639,7 +3641,12 @@ sub write_period_report
 		}
 		else
 		{
+			# Daily reports of the incremental mode have links to the
+			# reports of the previous and next days
+			$day_report_date = '';
+			$day_report_date = "$1-$2-$3" if ($label eq 'daily' && $rel_path =~ m#^(\d{4})/(\d{2})/(\d{2})$#);
 			&dump_as_html($uri, $db);
+			$day_report_date = '';
 		}
 		$fh->close;
 	}
@@ -3704,6 +3711,7 @@ sub build_global_index
 		#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
 		my $tmp_dir = "$dest_dir/$db";
 		$tmp_dir = $dest_dir if (!$report_per_database);
+		&write_days_list($tmp_dir);
 		&logmsg('DEBUG', "writing global index into $tmp_dir/index.html");
 		$fh = new IO::File ">$tmp_dir/index.html";
 		if (not defined $fh) {
@@ -8148,6 +8156,93 @@ sub show_pgb_error_as_text
 	}
 }
 
+####
+# Return the links to the reports of the previous and next days for a daily
+# report of the incremental mode, added at the end of the menu. The days having a report are read from the
+# file written by write_days_list() in the root directory of the reports when
+# the page is displayed, so that the links of the reports already built are
+# right when the reports of new days are added. Nothing is shown when this file
+# can not be loaded.
+####
+sub html_day_navigation
+{
+	return '' if (!$incremental || !$day_report_date);
+
+	# Daily reports are stored in YYYY/MM/DD/ under the root directory
+	my $root = '../../..';
+
+	return qq{
+	<script type="text/javascript" src="$root/$DAYS_LIST_FILE"></script>
+	<script type="text/javascript">
+	(function() {
+		if (typeof pgbadger_days === 'undefined') { return; }
+		var cur = '$day_report_date';
+		var prev = '';
+		var next = '';
+		for (var i = 0; i < pgbadger_days.length; i++) {
+			if (pgbadger_days[i] < cur) {
+				prev = pgbadger_days[i];
+			} else if (pgbadger_days[i] > cur && (next == '' || pgbadger_days[i] < next)) {
+				next = pgbadger_days[i];
+			}
+		}
+		var nav = document.getElementById('navigation');
+		function add_link(day, title, text) {
+			var li = document.createElement('li');
+			li.className = 'day-navigation';
+			var a = document.createElement('a');
+			a.style.fontSize = '1.5em';
+			a.style.lineHeight = '20px';
+			a.href = '$root/' + day.replace(/-/g, '/') + '/index.html';
+			a.title = title + ' ' + day;
+			a.appendChild(document.createTextNode(text));
+			li.appendChild(a);
+			nav.appendChild(li);
+		}
+		if (prev != '') { add_link(prev, 'Report of the previous day:', '\\u00ab'); }
+		if (next != '') { add_link(next, 'Report of the next day:', '\\u00bb'); }
+	})();
+	</script>
+};
+}
+
+####
+# Write the list of the days having a daily report, used by the links to the
+# previous and next days of the daily reports, see html_day_navigation().
+####
+sub write_days_list
+{
+	my $dir = shift;
+
+	my @days = ();
+	if (opendir(my $dh, $dir))
+	{
+		my @years = grep { /^\d{4}$/ && -d "$dir/$_" } readdir($dh);
+		closedir($dh);
+		foreach my $y (@years)
+		{
+			next if (!opendir($dh, "$dir/$y"));
+			my @months = grep { /^\d{2}$/ && -d "$dir/$y/$_" } readdir($dh);
+			closedir($dh);
+			foreach my $m (@months)
+			{
+				next if (!opendir($dh, "$dir/$y/$m"));
+				push(@days, map { "$y-$m-$_" } grep { /^\d{2}$/ && -f "$dir/$y/$m/$_/index.html" } readdir($dh));
+				closedir($dh);
+			}
+		}
+	}
+
+	my $out = new IO::File ">$dir/$DAYS_LIST_FILE";
+	if (not defined $out)
+	{
+		&logmsg('WARNING', "can't write to $dir/$DAYS_LIST_FILE, $!");
+		return;
+	}
+	print $out "var pgbadger_days = [", join(',', map { "'$_'" } sort @days), "];\n";
+	$out->close;
+}
+
 sub html_header
 {
 	my $uri = shift;
@@ -8408,6 +8503,7 @@ $EXPLAIN_POST
 		<li id="menu-info" class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="#global-stats"><i class="glyphicon icon-info-sign icon-large"></i></a>
 		</li>
      	</ul>
+} . &html_day_navigation() . qq{
 	</div>
     </div>
 </div>
@@ -21578,7 +21674,7 @@ sub db_path_name
 
 	my $name = $db;
 	$name =~ s/([%\/\\\x00-\x1f\x7f])/sprintf('%%%02X', ord($1))/ge;
-	if ($name =~ /^\./ || ($is_dir && ($name =~ /^\d+$/ || $name =~ /^(LAST_PARSED|index\.html)$/i))) {
+	if ($name =~ /^\./ || ($is_dir && ($name =~ /^\d+$/ || $name =~ /^(LAST_PARSED|index\.html|pgbadger_days\.js)$/i))) {
 		$name =~ s/^(.)/sprintf('%%%02X', ord($1))/e;
 	}
 	if ($name ne $db && !$DB_PATH_WARNED{$db}++)

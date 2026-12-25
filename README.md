@@ -745,6 +745,12 @@ then in HTML format for daily and weekly reports with a main index file.
 The main index file will show a dropdown menu per week with a link to each
 week report and links to daily reports of each week.
 
+Each daily report has links at the end of its menu to the reports of the
+previous and next days having a report. The list of these days is stored
+into file pgbadger_days.js of the output directory, updated at each run, so
+the links of the reports already built follow the new days. The links need
+JavaScript and are not shown if this file can not be loaded.
+
 For example, if you run pgBadger as follows based on a daily rotated file:
 
     0 4 * * * /usr/bin/pgbadger -I -q /var/log/postgresql/postgresql.log.1 -O /var/www/pg_reports/
