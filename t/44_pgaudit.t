@@ -58,4 +58,41 @@ $out = `perl pgbadger -q -x txt -o - -p '$prefix' $tmp/cut.log`;
 like($out, qr/^Number of truncated entries: 1$/m, 'truncated entry');
 like($out, qr/^\tCREATE TABLE app\.account \($/m, 'truncated entry is reported');
 
+# HTML report and options
+my $html = `perl pgbadger -q -x html -o - $logs{'stderr'}`;
+like($html, qr/id="menu-audit"/, 'Audit menu');
+like($html, qr/id="audit-slide"/, 'Audit report');
+like($html, qr/&lt;REDACTED&gt;/, 'hidden password');
+$html = `perl pgbadger -q -x html -o - -p '%t [%p]: ' t/fixtures/begin_end.log`;
+unlike($html, qr/"(?:menu-audit|audit-slide)"/, 'no Audit menu without pgAudit');
+$html = `perl pgbadger -q --disable-audit -x html -o - $logs{'stderr'}`;
+unlike($html, qr/"(?:menu-audit|audit-slide)"/, '--disable-audit in HTML');
+$html = `perl pgbadger -q --audit-only -x html -o - $logs{'stderr'}`;
+is(join(',', $html =~ /class="slide[^"]*" id="([a-z]+)-slide"/g), 'info,audit', '--audit-only in HTML');
+
+$out = `perl pgbadger -q --disable-audit -x txt -o - $logs{'stderr'}`;
+unlike($out, qr/pgAudit/, '--disable-audit in text');
+$out = `perl pgbadger -q --audit-only -x txt -o - $logs{'stderr'}`;
+like($out, qr/^Number of audited statements: 18$/m, '--audit-only in text');
+unlike($out, qr/^Number of queries/m, 'nothing else with --audit-only');
+$out = `perl pgbadger -q --audit-journal 2 -x txt -o - $logs{'stderr'}`;
+like($out, qr/^Last 2 of 7$/m, '--audit-journal');
+like($out, qr/^\tREVOKE auditor FROM alice;$/m, 'last entries are kept');
+unlike($out, qr/^\tGRANT auditor TO alice;$/m, 'first entries are removed');
+`perl pgbadger -q --audit-only --disable-audit -o $tmp/x.html $logs{'stderr'} 2>&1`;
+isnt($?, 0, '--audit-only and --disable-audit are exclusive');
+
+# JSON output
+$out = `perl pgbadger -q -x json -o - $logs{'stderr'}`;
+like($out, qr/"audit_info":\{"/, 'pgAudit data in JSON');
+$out = `perl pgbadger -q --disable-audit -x json -o - $logs{'stderr'}`;
+unlike($out, qr/"audit_info"/, '--disable-audit in JSON');
+$out = `perl pgbadger -q --audit-only -x json -o - $logs{'stderr'}`;
+unlike($out, qr/"overall_stat"/, '--audit-only in JSON');
+
+# Names must be escaped
+`perl -pe 's/user=alice/user=<script>x/' t/fixtures/pgaudit.log > $tmp/xss.log`;
+$html = `perl pgbadger -q --audit-only -x html -o - -p '$prefix' $tmp/xss.log`;
+unlike($html, qr/<script>x/, 'names are escaped');
+
 done_testing();
