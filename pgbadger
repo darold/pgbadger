@@ -675,10 +675,6 @@ if (eval {require Digest::MD5;1} ne 1)
 	die("Can not load Perl module Digest::MD5.\n") if ($enable_checksum);
 	$query_history = 0;
 }
-else
-{
-	Digest::MD5->import('md5_hex');
-}
 
 # Check if another process is already running
 unless ($PID_FILE) {
@@ -3294,6 +3290,18 @@ sub build_incremental_reports
 # index files of the previous days tell on how many days each query of the
 # top lists was seen.
 ####
+
+# Text::CSV_XS decodes the fields of a csvlog. Digest::MD5 dies on
+# characters above U+00FF. Encode only strings with such characters
+# as UTF-8 to preserve all existing checksums.
+sub md5_hex
+{
+	my $str = shift;
+
+	utf8::encode($str) if (!utf8::downgrade($str, 1));
+
+	return Digest::MD5::md5_hex($str);
+}
 
 # Write the index of the queries currently in memory into the given file
 sub write_query_index
