@@ -21480,7 +21480,7 @@ sub split_logfile
 	my $fmt = shift || '';
 
 	# CSV file can't be parsed using multiprocessing
-	return (0, -1) if ( $format eq 'csv' );
+	return (0, -1) if ( $fmt eq 'csv' );
 
 	# Do not split the file if we don't know his size
 	return (0, -1) if ($totalsize <= 0);
