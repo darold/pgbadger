@@ -1,0 +1,81 @@
+2026-12-26 17:07:04.158 EAT [14683]: user=,db=,app=,client= LOG:  starting PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-26 17:07:04.159 EAT [14683]: user=,db=,app=,client= LOG:  listening on Unix socket "/tmp/pga/.s.PGSQL.5499"
+2026-12-26 17:07:04.161 EAT [14687]: user=,db=,app=,client= LOG:  database system was shut down at 2026-12-26 17:07:04 EAT
+2026-12-26 17:07:04.165 EAT [14683]: user=,db=,app=,client= LOG:  database system is ready to accept connections
+2026-12-26 17:07:04.248 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION pgaudit;,<not logged>
+2026-12-26 17:07:04.251 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 3.105 ms
+2026-12-26 17:07:04.252 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,CREATE ROLE,,,CREATE ROLE auditor;,<not logged>
+2026-12-26 17:07:04.252 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.312 ms
+2026-12-26 17:07:04.258 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,ROLE,CREATE ROLE,,,CREATE ROLE alice LOGIN PASSWORD <REDACTED>,<not logged>
+2026-12-26 17:07:04.258 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 6.318 ms
+2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,ROLE,GRANT ROLE,,,GRANT auditor TO alice;,<not logged>
+2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.470 ms
+2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,DDL,CREATE SCHEMA,SCHEMA,app,CREATE SCHEMA app;,<not logged>
+2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.487 ms
+2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE SEQUENCE,SEQUENCE,app.account_id_seq,"CREATE TABLE app.account (
+	  id serial primary key,
+	  name text
+	);",<not logged>
+2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE TABLE,TABLE,app.account,"CREATE TABLE app.account (
+	  id serial primary key,
+	  name text
+	);",<not logged>
+2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE INDEX,INDEX,app.account_pkey,"CREATE TABLE app.account (
+	  id serial primary key,
+	  name text
+	);",<not logged>
+2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,ALTER SEQUENCE,SEQUENCE,app.account_id_seq,"CREATE TABLE app.account (
+	  id serial primary key,
+	  name text
+	);",<not logged>
+2026-12-26 17:07:04.264 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 4.329 ms
+2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,7,1,DDL,CREATE TABLE,TABLE,app.salary,"CREATE TABLE app.salary(id int, amount int);",<not logged>
+2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.834 ms
+2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,8,1,ROLE,GRANT,SCHEMA,,GRANT USAGE ON SCHEMA app TO alice;,<not logged>
+2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.531 ms
+2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,9,1,ROLE,GRANT,TABLE,,"GRANT ALL ON app.account TO alice, auditor;",<not logged>
+2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.334 ms
+2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,10,1,ROLE,GRANT,SEQUENCE,,GRANT ALL ON SEQUENCE app.account_id_seq TO alice;,<not logged>
+2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.338 ms
+2026-12-26 17:07:04.269 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,1,1,WRITE,INSERT,TABLE,app.account,"INSERT INTO app.account (name) VALUES ('a'), ('b');",<not logged>
+2026-12-26 17:07:04.271 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,WRITE,INSERT,TABLE,app.account,"INSERT INTO app.account (name) VALUES ('a'), ('b');",<not logged>
+2026-12-26 17:07:04.271 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 2.662 ms
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,2,1,READ,SELECT,TABLE,app.account,"SELECT id,
+	       name
+	  FROM app.account
+	 WHERE name = 'statement: foo, ""bar""';",<not logged>
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,READ,SELECT,TABLE,app.account,"SELECT id,
+	       name
+	  FROM app.account
+	 WHERE name = 'statement: foo, ""bar""';",<not logged>
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.496 ms
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>
+2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.304 ms
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.424 ms
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] ERROR:  permission denied for table salary
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  SELECT * FROM app.salary;
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] ERROR:  must be owner of table account
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  DROP TABLE app.account;
+2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,FUNCTION,DO,,,"DO $$ BEGIN
+	  EXECUTE 'DELETE FROM app.account WHERE id = 2';
+	END $$;",<not logged>
+2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>
+2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>
+2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 1.172 ms
+2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,6,1,READ,SELECT,TABLE,app.account,"SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');",<not logged>
+2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,READ,SELECT,TABLE,app.account,"SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');",<not logged>
+2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.340 ms
+2026-12-26 17:07:04.278 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,ALTER TABLE,TABLE,app.account,ALTER TABLE app.account ADD COLUMN email text;,<not logged>
+2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 2.834 ms
+2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,REVOKE ROLE,,,REVOKE auditor FROM alice;,<not logged>
+2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.254 ms
+2026-12-26 17:07:04.282 EAT [14683]: user=,db=,app=,client= LOG:  received fast shutdown request
+2026-12-26 17:07:04.283 EAT [14683]: user=,db=,app=,client= LOG:  aborting any active transactions
+2026-12-26 17:07:04.285 EAT [14683]: user=,db=,app=,client= LOG:  background worker "logical replication launcher" (PID 14690) exited with exit code 1
+2026-12-26 17:07:04.286 EAT [14685]: user=,db=,app=,client= LOG:  shutting down
+2026-12-26 17:07:04.287 EAT [14685]: user=,db=,app=,client= LOG:  checkpoint starting: shutdown immediate
+2026-12-26 17:07:04.291 EAT [14685]: user=,db=,app=,client= LOG:  checkpoint complete: wrote 93 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.002 s, total=0.005 s; sync files=74, longest=0.001 s, average=0.001 s; distance=237 kB, estimate=237 kB; lsn=0/153C4D8, redo lsn=0/153C4D8
+2026-12-26 17:07:04.294 EAT [14683]: user=,db=,app=,client= LOG:  database system is shut down

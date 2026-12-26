@@ -1,0 +1,91 @@
+Dec 26 17:07:03 dbhost su[14663]: (to postgres) root on none
+Dec 26 17:07:03 dbhost su[14663]: pam_limits(su:session): Could not set limit for 'nofile' to soft=1024, hard=65536: Operation not permitted; uid=0,euid=0
+Dec 26 17:07:03 dbhost su[14663]: pam_limits(su:session): Could not set limit for 'memlock' to soft=-1, hard=-1: Operation not permitted; uid=0,euid=0
+Dec 26 17:07:03 dbhost su[14663]: pam_unix(su:session): session opened for user postgres(uid=102) by (uid=0)
+Dec 26 17:07:04 dbhost postgres[14683]: [1-1] 2026-12-26 17:07:04.151 EAT [14683]: user=,db=,app=,client= LOG:  pgaudit extension initialized
+Dec 26 17:07:04 dbhost postgres[14683]: [2-1] 2026-12-26 17:07:04.158 EAT [14683]: user=,db=,app=,client= LOG:  redirecting log output to logging collector process
+Dec 26 17:07:04 dbhost postgres[14683]: [2-2] 2026-12-26 17:07:04.158 EAT [14683]: user=,db=,app=,client= HINT:  Future log output will appear in directory "log".
+Dec 26 17:07:04 dbhost postgres[14683]: [3-1] 2026-12-26 17:07:04.158 EAT [14683]: user=,db=,app=,client= LOG:  starting PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+Dec 26 17:07:04 dbhost postgres[14683]: [4-1] 2026-12-26 17:07:04.159 EAT [14683]: user=,db=,app=,client= LOG:  listening on Unix socket "/tmp/pga/.s.PGSQL.5499"
+Dec 26 17:07:04 dbhost postgres[14687]: [5-1] 2026-12-26 17:07:04.161 EAT [14687]: user=,db=,app=,client= LOG:  database system was shut down at 2026-12-26 17:07:04 EAT
+Dec 26 17:07:04 dbhost postgres[14683]: [5-1] 2026-12-26 17:07:04.165 EAT [14683]: user=,db=,app=,client= LOG:  database system is ready to accept connections
+Dec 26 17:07:04 dbhost postgres[14692]: [6-1] 2026-12-26 17:07:04.248 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION pgaudit;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [7-1] 2026-12-26 17:07:04.251 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 3.105 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [8-1] 2026-12-26 17:07:04.252 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,CREATE ROLE,,,CREATE ROLE auditor;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [9-1] 2026-12-26 17:07:04.252 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.312 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [10-1] 2026-12-26 17:07:04.258 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,ROLE,CREATE ROLE,,,CREATE ROLE alice LOGIN PASSWORD <REDACTED>,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [11-1] 2026-12-26 17:07:04.258 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 6.318 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [12-1] 2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,ROLE,GRANT ROLE,,,GRANT auditor TO alice;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [13-1] 2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.470 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [14-1] 2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,DDL,CREATE SCHEMA,SCHEMA,app,CREATE SCHEMA app;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [15-1] 2026-12-26 17:07:04.259 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.487 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [16-1] 2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE SEQUENCE,SEQUENCE,app.account_id_seq,"CREATE TABLE app.account (
+Dec 26 17:07:04 dbhost postgres[14692]: [16-2] #011  id serial primary key,
+Dec 26 17:07:04 dbhost postgres[14692]: [16-3] #011  name text
+Dec 26 17:07:04 dbhost postgres[14692]: [16-4] #011);",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [17-1] 2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE TABLE,TABLE,app.account,"CREATE TABLE app.account (
+Dec 26 17:07:04 dbhost postgres[14692]: [17-2] #011  id serial primary key,
+Dec 26 17:07:04 dbhost postgres[14692]: [17-3] #011  name text
+Dec 26 17:07:04 dbhost postgres[14692]: [17-4] #011);",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [18-1] 2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE INDEX,INDEX,app.account_pkey,"CREATE TABLE app.account (
+Dec 26 17:07:04 dbhost postgres[14692]: [18-2] #011  id serial primary key,
+Dec 26 17:07:04 dbhost postgres[14692]: [18-3] #011  name text
+Dec 26 17:07:04 dbhost postgres[14692]: [18-4] #011);",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [19-1] 2026-12-26 17:07:04.263 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,ALTER SEQUENCE,SEQUENCE,app.account_id_seq,"CREATE TABLE app.account (
+Dec 26 17:07:04 dbhost postgres[14692]: [19-2] #011  id serial primary key,
+Dec 26 17:07:04 dbhost postgres[14692]: [19-3] #011  name text
+Dec 26 17:07:04 dbhost postgres[14692]: [19-4] #011);",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [20-1] 2026-12-26 17:07:04.264 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 4.329 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [21-1] 2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,7,1,DDL,CREATE TABLE,TABLE,app.salary,"CREATE TABLE app.salary(id int, amount int);",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [22-1] 2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.834 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [23-1] 2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,8,1,ROLE,GRANT,SCHEMA,,GRANT USAGE ON SCHEMA app TO alice;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [24-1] 2026-12-26 17:07:04.265 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.531 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [25-1] 2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,9,1,ROLE,GRANT,TABLE,,"GRANT ALL ON app.account TO alice, auditor;",<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [26-1] 2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.334 ms
+Dec 26 17:07:04 dbhost postgres[14692]: [27-1] 2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,10,1,ROLE,GRANT,SEQUENCE,,GRANT ALL ON SEQUENCE app.account_id_seq TO alice;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14692]: [28-1] 2026-12-26 17:07:04.266 EAT [14692]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.338 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [6-1] 2026-12-26 17:07:04.269 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,1,1,WRITE,INSERT,TABLE,app.account,"INSERT INTO app.account (name) VALUES ('a'), ('b');",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [7-1] 2026-12-26 17:07:04.271 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,WRITE,INSERT,TABLE,app.account,"INSERT INTO app.account (name) VALUES ('a'), ('b');",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [8-1] 2026-12-26 17:07:04.271 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 2.662 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [9-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,2,1,READ,SELECT,TABLE,app.account,"SELECT id,
+Dec 26 17:07:04 dbhost postgres[14693]: [9-2] #011       name
+Dec 26 17:07:04 dbhost postgres[14693]: [9-3] #011  FROM app.account
+Dec 26 17:07:04 dbhost postgres[14693]: [9-4] #011 WHERE name = 'statement: foo, ""bar""';",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [10-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,READ,SELECT,TABLE,app.account,"SELECT id,
+Dec 26 17:07:04 dbhost postgres[14693]: [10-2] #011       name
+Dec 26 17:07:04 dbhost postgres[14693]: [10-3] #011  FROM app.account
+Dec 26 17:07:04 dbhost postgres[14693]: [10-4] #011 WHERE name = 'statement: foo, ""bar""';",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [11-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.496 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [12-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [13-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [14-1] 2026-12-26 17:07:04.272 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.304 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [15-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [16-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [17-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.424 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [18-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] ERROR:  permission denied for table salary
+Dec 26 17:07:04 dbhost postgres[14693]: [18-2] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  SELECT * FROM app.salary;
+Dec 26 17:07:04 dbhost postgres[14693]: [19-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] ERROR:  must be owner of table account
+Dec 26 17:07:04 dbhost postgres[14693]: [19-2] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  DROP TABLE app.account;
+Dec 26 17:07:04 dbhost postgres[14693]: [20-1] 2026-12-26 17:07:04.273 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,FUNCTION,DO,,,"DO $$ BEGIN
+Dec 26 17:07:04 dbhost postgres[14693]: [20-2] #011  EXECUTE 'DELETE FROM app.account WHERE id = 2';
+Dec 26 17:07:04 dbhost postgres[14693]: [20-3] #011END $$;",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [21-1] 2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [22-1] 2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [23-1] 2026-12-26 17:07:04.274 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 1.172 ms
+Dec 26 17:07:04 dbhost postgres[14693]: [24-1] 2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,6,1,READ,SELECT,TABLE,app.account,"SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+Dec 26 17:07:04 dbhost postgres[14693]: [24-2]  'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [25-1] 2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,READ,SELECT,TABLE,app.account,"SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+Dec 26 17:07:04 dbhost postgres[14693]: [25-2]  'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');",<not logged>
+Dec 26 17:07:04 dbhost postgres[14693]: [26-1] 2026-12-26 17:07:04.275 EAT [14693]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.340 ms
+Dec 26 17:07:04 dbhost postgres[14694]: [6-1] 2026-12-26 17:07:04.278 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,ALTER TABLE,TABLE,app.account,ALTER TABLE app.account ADD COLUMN email text;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14694]: [7-1] 2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 2.834 ms
+Dec 26 17:07:04 dbhost postgres[14694]: [8-1] 2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,REVOKE ROLE,,,REVOKE auditor FROM alice;,<not logged>
+Dec 26 17:07:04 dbhost postgres[14694]: [9-1] 2026-12-26 17:07:04.280 EAT [14694]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.254 ms
+Dec 26 17:07:04 dbhost postgres[14683]: [6-1] 2026-12-26 17:07:04.282 EAT [14683]: user=,db=,app=,client= LOG:  received fast shutdown request
+Dec 26 17:07:04 dbhost postgres[14683]: [7-1] 2026-12-26 17:07:04.283 EAT [14683]: user=,db=,app=,client= LOG:  aborting any active transactions
+Dec 26 17:07:04 dbhost postgres[14683]: [8-1] 2026-12-26 17:07:04.285 EAT [14683]: user=,db=,app=,client= LOG:  background worker "logical replication launcher" (PID 14690) exited with exit code 1
+Dec 26 17:07:04 dbhost postgres[14685]: [5-1] 2026-12-26 17:07:04.286 EAT [14685]: user=,db=,app=,client= LOG:  shutting down
+Dec 26 17:07:04 dbhost postgres[14685]: [6-1] 2026-12-26 17:07:04.287 EAT [14685]: user=,db=,app=,client= LOG:  checkpoint starting: shutdown immediate
+Dec 26 17:07:04 dbhost postgres[14685]: [7-1] 2026-12-26 17:07:04.291 EAT [14685]: user=,db=,app=,client= LOG:  checkpoint complete: wrote 93 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.002 s, total=0.005 s; sync files=74, longest=0.001 s, average=0.001 s; distance=237 kB, estimate=237 kB; lsn=0/153C4D8, redo lsn=0/153C4D8
+Dec 26 17:07:04 dbhost postgres[14683]: [9-1] 2026-12-26 17:07:04.294 EAT [14683]: user=,db=,app=,client= LOG:  database system is shut down
+Dec 26 17:07:04 dbhost su[14663]: pam_unix(su:session): session closed for user postgres

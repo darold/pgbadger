@@ -527,6 +527,9 @@ my $histogram_query = '';
 my $histogram_session = '';
 my $top_hosts = 10;
 
+# Number of entries kept in each journal of the pgAudit report
+my $audit_journal = 200;
+
 # get the command line parameters
 my $result = GetOptions(
 	"a|average=i"              => \$avg_minutes,
@@ -1197,6 +1200,10 @@ my %cur_temp_info       = ();
 my %cur_plan_info       = ();
 my %cur_cancel_info     = ();
 my %cur_lock_info       = ();
+my %cur_audit           = ();
+my %cur_audit_stmt      = ();
+my %last_audit_id       = ();
+my %audit_info          = ();
 my $nlines	        = 0;
 my %last_line	        = ();
 my %pgb_last_line       = ();
@@ -2663,6 +2670,7 @@ sub load_multi_output_data
 		%top_cancelled_info = %{ $stats{top_cancelled_info} } if (exists $stats{top_cancelled_info});
 		%prepare_info = %{ $stats{prepare_info} } if (exists $stats{prepare_info});
 		%bind_info = %{ $stats{bind_info} } if (exists $stats{bind_info});
+		%audit_info = %{ $stats{audit_info} } if (exists $stats{audit_info});
 		$nlines = $stats{nlines} if (exists $stats{nlines});
 
 		&logmsg('DEBUG', "binary statistics loaded from temporary file.");
@@ -3055,7 +3063,7 @@ sub set_parser_regex
 			$llp =
 				  '^(...)\s+(\d+)\s(\d+):(\d+):(\d+)(\.\d+)?(?:\s[^\s]+)?\s([^\s]+)\s([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?\s\[(\d+)(?:\-\d+)?\]\s*'
 				. $llp
-				. '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)';
+				. '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)';
 			$compiled_prefix = qr/$llp/;
 			unshift(@prefix_params, 't_month', 't_day', 't_hour', 't_min', 't_sec', 't_ms', 't_host', 't_ident', 't_pid', 't_session_line');
 			push(@prefix_params, 't_loglevel', 't_query');
@@ -3067,7 +3075,7 @@ sub set_parser_regex
 			$llp =
 				  '^(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)(?:.[^\s]+)?\s([^\s]+)\s(?:[^\s]+\s)?(?:[^\s]+\s)?([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?(?:\s\[(\d+)(?:\-\d+)?\])?\s*'
 				. $llp
-				. '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)';
+				. '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)';
 			$compiled_prefix = qr/$llp/;
 			unshift(@prefix_params, 't_year', 't_month', 't_day', 't_hour', 't_min', 't_sec', 't_host', 't_ident', 't_pid', 't_session_line');
 			push(@prefix_params, 't_loglevel', 't_query');
@@ -3109,7 +3117,7 @@ sub set_parser_regex
 		elsif ($fmt eq 'stderr' || $fmt eq 'default' || $fmt eq 'jsonlog')
 		{
 			$fmt = 'stderr' if ($fmt ne 'jsonlog');
-			$llp = '^' . $llp . '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)';
+			$llp = '^' . $llp . '\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)';
 			$compiled_prefix = qr/$llp/;
 			push(@prefix_params, 't_loglevel', 't_query');
 		}
@@ -3117,7 +3125,7 @@ sub set_parser_regex
 	elsif ($fmt eq 'syslog')
 	{
 		$compiled_prefix =
-	qr/^(...)\s+(\d+)\s(\d+):(\d+):(\d+)(\.\d+)?(?:\s[^\s]+)?\s([^\s]+)\s([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?\s\[(\d+)(?:\-\d+)?\]\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)/;
+	qr/^(...)\s+(\d+)\s(\d+):(\d+):(\d+)(\.\d+)?(?:\s[^\s]+)?\s([^\s]+)\s([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?\s\[(\d+)(?:\-\d+)?\]\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)/;
 		push(@prefix_params, 't_month', 't_day', 't_hour', 't_min', 't_sec', 't_ms', 't_host', 't_ident', 't_pid', 't_session_line',
 			't_logprefix', 't_loglevel', 't_query');
 		$other_syslog_line = qr/^(...)\s+(\d+)\s(\d+):(\d+):(\d+)(?:\.\d+)?(?:\s[^\s]+)?\s([^\s]+)\s([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?\s\[(\d+)(?:\-\d+)?\]\s*(.*)/;
@@ -3126,7 +3134,7 @@ sub set_parser_regex
 	{
 		$fmt = 'syslog';
 		$compiled_prefix =
-	qr/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:.[^\s]+)?\s([^\s]+)\s(?:[^\s]+\s)?(?:[^\s]+\s)?([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?(?:\s\[(\d+)(?:\-\d+)?\])?\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)/;
+	qr/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:.[^\s]+)?\s([^\s]+)\s(?:[^\s]+\s)?(?:[^\s]+\s)?([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?(?:\s\[(\d+)(?:\-\d+)?\])?\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)/;
 		push(@prefix_params, 't_year', 't_month', 't_day', 't_hour', 't_min', 't_sec', 't_host', 't_ident', 't_pid', 't_session_line',
 			't_logprefix', 't_loglevel', 't_query');
 		$other_syslog_line = qr/^(\d+-\d+)-(\d+)T(\d+):(\d+):(\d+)(?:.[^\s]+)?\s([^\s]+)\s(?:[^\s]+\s)?(?:[^\s]+\s)?([^\s\[]+)\[(\d+)\]:(?:\s\[[^\]]+\])?(?:\s\[(\d+)(?:\-\d+)?\])?\s*(.*)/;
@@ -3160,14 +3168,14 @@ sub set_parser_regex
 	elsif ($fmt eq 'stderr')
 	{
 		$compiled_prefix =
-	qr/^(\d{10}\.\d{3}|\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2})(\.\d+)?(?: [A-Z\+\-\d]{3,6})?\s\[([0-9a-f\.]+)\][:]*\s(?:\[\d+\-\d+\])?\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)/;
+	qr/^(\d{10}\.\d{3}|\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2})(\.\d+)?(?: [A-Z\+\-\d]{3,6})?\s\[([0-9a-f\.]+)\][:]*\s(?:\[\d+\-\d+\])?\s*(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)/;
 		push(@prefix_params, 't_timestamp', 't_ms', 't_pid', 't_logprefix', 't_loglevel', 't_query');
 	}
 	elsif ($fmt eq 'default')
 	{
 		$fmt = 'stderr';
 		$compiled_prefix =
-	qr/^(\d{10}\.\d{3}|\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2})(\.\d+)?(?: [A-Z\+\-\d]{3,6})?\s\[([0-9a-f\.]+)\][:]*\s(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)/;
+	qr/^(\d{10}\.\d{3}|\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2})(\.\d+)?(?: [A-Z\+\-\d]{3,6})?\s\[([0-9a-f\.]+)\][:]*\s(.*?)\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)/;
 		push(@prefix_params, 't_timestamp', 't_ms', 't_pid', 't_logprefix', 't_loglevel', 't_query');
 	}
 
@@ -4230,6 +4238,9 @@ sub init_stats_vars
 	%autoanalyze_info    = ();
 	@graph_values	     = ();
 	%cur_info	     = ();
+	%cur_audit	     = ();
+	%cur_audit_stmt	     = ();
+	%audit_info	     = ();
 	$nlines	             = 0;
 }
 
@@ -5417,6 +5428,9 @@ sub process_file
 		return $terminate;
 	}
 
+	# Stores last pgAudit entries
+	&flush_audit();
+
 	# Get stats from all pending temporary storage
 	foreach my $pid (sort {$cur_info{$a}{date} <=> $cur_info{$b}{date}} keys %cur_info)
 	{
@@ -6077,6 +6091,14 @@ sub parse_orphan_line
 {
 	my ($cur_pid, $line, $t_dbname) = @_;
 
+	# Next lines of a statement logged by pgAudit. PostgreSQL adds a tabulation
+	# after each end of line, without it this is a long line split by syslog.
+	if (exists $cur_audit{$cur_pid})
+	{
+		$cur_audit{$cur_pid}{entry} .= ($line =~ s/^\t//) ? "\n$line" : " $line";
+		return;
+	}
+
 	my $date_part = "$cur_info{$cur_pid}{year}$cur_info{$cur_pid}{month}$cur_info{$cur_pid}{day}";
 
 	my $curdb = undef;
@@ -6551,6 +6573,8 @@ sub check_incremental_position
 		$incr_date = $cur_date if (!$incr_date);
 		if ($cur_date gt $incr_date)
 		{
+			# Stores last pgAudit entries
+			&flush_audit();
 			# Get stats from all pending temporary storage
 			foreach my $pid (sort {$cur_info{$a}{date} <=> $cur_info{$b}{date}} keys %cur_info)
 			{
@@ -8159,6 +8183,8 @@ Report not supported by text format
 	if (!$disable_error) {
 		&show_pgb_error_as_text();
 	}
+
+	&dump_audit_as_text($curdb);
 
 	print $fh "\n\n";
 	print $fh "Report generated by pgBadger $VERSION ($project_url).\n";
@@ -16937,6 +16963,8 @@ sub load_stats
 	my %_top_cancelled_info = %{$stats{top_cancelled_info}};
 	my %_prepare_info = %{$stats{prepare_info}};
 	my %_bind_info = %{$stats{bind_info}};
+	# Not present in older binary files
+	my $_audit_info = $stats{audit_info} || {};
 
 	# Data are now referenced by the variables above only, they will be
 	# freed as soon as they have been merged to reduce the memory footprint.
@@ -17740,6 +17768,15 @@ sub load_stats
 
 	%_bind_info = ();
 
+	### audit_info ###
+	&merge_audit_info(\%audit_info, $_audit_info);
+	foreach my $curdb (keys %audit_info)
+	{
+		foreach my $type (keys %{$audit_info{$curdb}{journal}}) {
+			&trim_audit_journal($audit_info{$curdb}{journal}{$type});
+		}
+	}
+
 	return 1;
 }
 
@@ -17793,6 +17830,7 @@ sub write_binary_data
 		'top_cancelled_info' => \%top_cancelled_info,
 		'prepare_info' => \%prepare_info,
 		'bind_info' => \%bind_info,
+		'audit_info' => \%audit_info,
 	}, $lfh));
 
 	return print $lfh "\npgbadger_first_day=$first_day\n";
@@ -17856,6 +17894,8 @@ sub dump_as_json
 		'top_tempfile_info' => \%top_tempfile_info,
 		'top_locked_info' => \%top_locked_info
 	};
+	# Only when there are pgAudit entries in the logs
+	$perl_hash->{audit_info} = \%audit_info if (grep { $audit_info{$_}{entries} } keys %audit_info);
 
 	# Query history: on how many of the previous days with logs each
 	# normalized query was seen, the key is the MD5 of the normalized query
@@ -18256,6 +18296,338 @@ sub is_log_message_detail
 	return 0;
 }
 
+####
+# pgAudit entries. An entry is a CSV record:
+#   AUDIT_TYPE,STATEMENT_ID,SUBSTATEMENT_ID,CLASS,COMMAND,OBJECT_TYPE,OBJECT_NAME,STATEMENT,PARAMETER[,ROWS]
+# There are several entries for a single statement: one per relation, and the
+# same relation can be logged by both the session and the object audit logging.
+# Entries of a substatement are always consecutive for a backend, they are
+# gathered in %cur_audit_stmt to be counted once. The parameters are ignored.
+####
+
+# Number of entries kept in each journal: ROLE, DDL and refused statements
+sub trim_audit_journal
+{
+	my $journal = shift;
+
+	@$journal = sort { $a->{date} cmp $b->{date} || $a->{ms} <=> $b->{ms} || $a->{line} <=> $b->{line} } @$journal;
+	splice(@$journal, 0, $#{$journal} + 1 - $audit_journal) if ($#{$journal} >= $audit_journal);
+}
+
+sub store_audit_journal
+{
+	my ($curdb, $type, $entry) = @_;
+
+	return if (!$audit_journal);
+
+	my $journal = ($audit_info{$curdb}{journal}{$type} //= []);
+	push(@$journal, $entry);
+	# Do not sort the journal at each new entry
+	&trim_audit_journal($journal) if ($#{$journal} > $audit_journal * 2 + 100);
+}
+
+# Split a CSV record of pgAudit. The last field is kept when its closing quote
+# is missing: the message was truncated or its last lines are lost.
+sub split_audit_entry
+{
+	my $str = shift;
+
+	my @fields = ();
+	while ($str =~ /\G(?:"((?:[^"]++|"")*+)("?)[^,]*+|([^,]*+))(,|\z)/gcs)
+	{
+		my ($quoted, $closed, $raw, $sep) = ($1, $2, $3, $4);
+		$quoted =~ s/""/"/g if (defined $quoted);
+		push(@fields, (defined $quoted) ? $quoted : $raw);
+		return (($closed || defined $raw) ? 0 : 1, @fields) if ($sep eq '');
+	}
+
+	return (1, @fields);
+}
+
+sub store_audit_entry
+{
+	my $t_pid = shift;
+
+	my $ca = delete $cur_audit{$t_pid};
+	my ($truncated, $audit_type, $id, $subid, $class, $command, $obj_type, $obj_name, $statement) = &split_audit_entry($ca->{entry});
+
+	my $info = ($audit_info{$ca->{cur_db}} //= {});
+	$info->{entries}{$audit_type}++;
+	$info->{truncated}++ if ($truncated || !defined $statement);
+	return if (!defined $class || !defined $command);
+
+	# This is a new substatement, count the previous one
+	my $cs = $cur_audit_stmt{$t_pid};
+	if (!$cs || $cs->{id} ne "$id,$subid")
+	{
+		&store_audit_statement($t_pid) if ($cs);
+		delete $ca->{entry};
+		$cs = $cur_audit_stmt{$t_pid} = $ca;
+		$cs->{id} = "$id,$subid";
+		$cs->{new} = (!defined $last_audit_id{$t_pid} || $last_audit_id{$t_pid} ne $id) ? 1 : 0;
+		$cs->{statement} = '';
+		$last_audit_id{$t_pid} = $id;
+	}
+	push(@{$cs->{commands}}, [$class, $command]) if (!$cs->{seen}{"$class,$command"}++);
+	if (defined $obj_name && $obj_name ne '' && !$cs->{seen}{"$class,$obj_type,$obj_name"}++) {
+		push(@{$cs->{objects}}, [$class, $obj_type, $obj_name]);
+	}
+	if (defined $statement && $statement !~ /^<(?:not|previously) logged>$/) {
+		$cs->{statement} = $statement;
+	}
+}
+
+sub store_audit_statement
+{
+	my $t_pid = shift;
+
+	my $cs = delete $cur_audit_stmt{$t_pid};
+
+	return if ($#exclude_query >= 0 && &is_excluded_query($cs->{statement}));
+	return if ($#include_query >= 0 && !&is_included_query($cs->{statement}));
+
+	# A CREATE TABLE statement also logs the creation of its sequences and
+	# indexes, COPY logs a SELECT: use the command found in the statement.
+	my ($class, $command) = @{$cs->{commands}[0]};
+	if ($#{$cs->{commands}} > 0)
+	{
+		(my $start = substr($cs->{statement}, 0, 1000)) =~ s/^(?:\s+|--[^\n]*\n|\/\*.*?\*\/)+//s;
+		$start =~ s/\s+/ /gs;
+		foreach my $c (@{$cs->{commands}})
+		{
+			next if ($start !~ /^\Q$c->[1]\E\b/i);
+			($class, $command) = @$c;
+			last;
+		}
+	}
+
+	my $info = $audit_info{$cs->{cur_db}};
+	$info->{calls}++ if ($cs->{new});
+	$info->{statements}++;
+	$info->{class}{$class}{$command}++;
+	$info->{user}{$cs->{user}}{$class}++;
+	$info->{database}{$cs->{dbname}}{$class}++;
+	$info->{host}{$cs->{host}}{$class}++;
+	$info->{app}{$cs->{app}}{$class}++;
+	if ($cs->{date} =~ /^(\d+)-(\d+)-(\d+) (\d+):(\d+)/) {
+		$info->{chronos}{"$1$2$3"}{$4}{$5}{$class}++;
+	}
+
+	foreach my $o (@{$cs->{objects}}) {
+		$info->{object}{$cs->{dbname}}{$o->[1]}{$o->[2]}{$o->[0]}++;
+	}
+	# The relations are missing without pgaudit.log_relation
+	$info->{no_object}++ if (!$cs->{objects} && $command =~ /^(?:SELECT|INSERT|UPDATE|DELETE|MERGE)$/);
+
+	return if ($class !~ /^(?:ROLE|DDL)$/);
+
+	# Objects of the command itself first, the list can be huge with a cascade
+	my @objects = map { $_->[2] } sort { ($command =~ / \Q$b->[1]\E$/) <=> ($command =~ / \Q$a->[1]\E$/) } @{$cs->{objects}};
+	my $others = $#objects - 4;
+	splice(@objects, 5) if ($others > 0);
+	push(@objects, "... ($others more)") if ($others > 0);
+	&maxlen_truncate($cs->{statement}) if ($maxlength > 0);
+	&store_audit_journal($cs->{cur_db}, $class, {
+		'date' => $cs->{date},
+		'ms' => $cs->{ms},
+		'line' => $cs->{line},
+		'db' => $cs->{dbname},
+		'user' => $cs->{user},
+		'remote' => $cs->{host},
+		'app' => $cs->{app},
+		'command' => $command,
+		'object' => join(', ', @objects),
+		'query' => &anonymize_query($cs->{statement}),
+	});
+}
+
+# Store all pending pgAudit entries
+sub flush_audit
+{
+	foreach my $pid (keys %cur_audit) {
+		&store_audit_entry($pid);
+	}
+	foreach my $pid (keys %cur_audit_stmt) {
+		&store_audit_statement($pid);
+	}
+}
+
+# Store the errors insufficient_privilege. When the SQLSTATE is not logged they
+# are recognized by their message, not translated messages only.
+sub store_denied_access
+{
+	my $ci = shift;
+
+	if ($ci->{sqlstate}) {
+		return if ($ci->{sqlstate} ne '42501');
+	} elsif ($ci->{query} !~ /^ERROR:\s+(?:permission denied (?:for|to) |must be (?:owner|superuser|(?:a )?member)\b|new row violates row-level security policy)/) {
+		return;
+	}
+
+	(my $message = $ci->{query}) =~ s/^ERROR:\s+//;
+	$message =~ s/ at character \d+$//;
+	my $info = ($audit_info{$ci->{cur_db}} //= {});
+	$info->{denied}{$ci->{dbuser} || 'unknown'}{$message}++;
+	&store_audit_journal($ci->{cur_db}, 'DENIED', {
+		'date' => "$ci->{year}-$ci->{month}-$ci->{day} $ci->{hour}:$ci->{min}:$ci->{sec}",
+		'ms' => $ci->{ms} || 0,
+		'line' => $nlines,
+		'db' => $ci->{dbname} || 'unknown',
+		'user' => $ci->{dbuser} || 'unknown',
+		'remote' => $ci->{dbclient} || 'unknown',
+		'app' => $ci->{dbappname} || 'unknown',
+		'message' => $message,
+		'query' => &anonymize_query($ci->{statement} || ''),
+	});
+}
+
+# Add the counters and the journals of the second parameter to the first one
+sub merge_audit_info
+{
+	my ($dst, $src) = @_;
+
+	foreach my $k (keys %$src)
+	{
+		if (ref($src->{$k}) eq 'HASH') {
+			&merge_audit_info($dst->{$k} //= {}, $src->{$k});
+		} elsif (ref($src->{$k}) eq 'ARRAY') {
+			push(@{$dst->{$k}}, @{$src->{$k}});
+		} else {
+			$dst->{$k} += $src->{$k};
+		}
+	}
+}
+
+# Return the classes found in a list of counters per class, in the order of the
+# pgAudit documentation, and the total.
+sub sort_audit_classes
+{
+	my %total = ();
+	foreach my $h (@_) {
+		map { $total{$_} += $h->{$_} } keys %$h;
+	}
+	my %order = ('READ' => 1, 'WRITE' => 2, 'FUNCTION' => 3, 'ROLE' => 4, 'DDL' => 5, 'MISC' => 6);
+
+	return sort { ($order{$a} || 9) <=> ($order{$b} || 9) || $a cmp $b } keys %total;
+}
+
+sub sum_values
+{
+	my $h = shift;
+
+	my $sum = 0;
+	map { $sum += $_ } values %$h;
+
+	return $sum;
+}
+
+# Return the relations found by pgAudit as a list of [ database, type, name,
+# { class => count } ], the most used first. DDL are reported in the journal.
+sub get_audit_objects
+{
+	my $curdb = shift;
+
+	my @list = ();
+	my $objects = $audit_info{$curdb}{object} || {};
+	foreach my $db (keys %$objects)
+	{
+		foreach my $type (keys %{$objects->{$db}})
+		{
+			foreach my $name (keys %{$objects->{$db}{$type}})
+			{
+				my %count = %{$objects->{$db}{$type}{$name}};
+				delete @count{'DDL', 'ROLE'};
+				push(@list, [$db, $type, $name, \%count, &sum_values(\%count)]) if (scalar keys %count);
+			}
+		}
+	}
+
+	return sort { $b->[4] <=> $a->[4] || "@$a[0..2]" cmp "@$b[0..2]" } @list;
+}
+
+sub dump_audit_as_text
+{
+	my $curdb = shift;
+
+	my $info = $audit_info{$curdb};
+	return if (!$info || !$info->{entries});
+
+	print $fh "\n- pgAudit --------------------------------------------------------------\n\n";
+	print $fh "Number of audited statements: ", &comma_numbers($info->{calls}), "\n";
+	print $fh "Number of audited substatements: ", &comma_numbers($info->{statements}), "\n";
+	foreach my $t (sort keys %{$info->{entries}}) {
+		print $fh "Number of $t entries: ", &comma_numbers($info->{entries}{$t}), "\n";
+	}
+	print $fh "Number of truncated entries: ", &comma_numbers($info->{truncated}), "\n" if ($info->{truncated});
+
+	print $fh "\n- pgAudit statements by class ------------------------------------------\n\n";
+	print $fh "Class     Command     Count\n";
+	foreach my $c (&sort_audit_classes($info->{class} ? { map { $_ => 1 } keys %{$info->{class}} } : ()))
+	{
+		print $fh "$c: ", &comma_numbers(&sum_values($info->{class}{$c})), "\n";
+		foreach my $k (sort { $info->{class}{$c}{$b} <=> $info->{class}{$c}{$a} || $a cmp $b } keys %{$info->{class}{$c}}) {
+			print $fh "\t$k ", &comma_numbers($info->{class}{$c}{$k}), "\n";
+		}
+	}
+
+	foreach my $k ('user', 'database', 'host', 'app')
+	{
+		my $label = ($k eq 'app') ? 'application' : $k;
+		print $fh "\n- pgAudit statements by $label ", '-' x (47 - length($label)), "\n\n";
+		foreach my $n (sort { &sum_values($info->{$k}{$b}) <=> &sum_values($info->{$k}{$a}) || $a cmp $b } keys %{$info->{$k}}) {
+			print $fh "$n - ", join(', ', map { "$_: " . &comma_numbers($info->{$k}{$n}{$_}) } &sort_audit_classes($info->{$k}{$n})), "\n";
+		}
+	}
+
+	my @objects = &get_audit_objects($curdb);
+	print $fh "\n- pgAudit most accessed objects (N) ------------------------------------\n\n";
+	for (my $i = 0; $i <= $#objects && $i < $top; $i++)
+	{
+		my $o = $objects[$i];
+		print $fh $i + 1, ") $o->[0] - $o->[1] $o->[2] - ", join(', ', map { "$_: " . &comma_numbers($o->[3]{$_}) } &sort_audit_classes($o->[3])), "\n";
+	}
+	if ($info->{no_object}) {
+		print $fh &comma_numbers($info->{no_object}), " statements without relation, see pgaudit.log_relation.\n";
+	}
+
+	my %title = ('ROLE' => 'role and privilege changes', 'DDL' => 'schema changes', 'DENIED' => 'refused statements');
+	foreach my $type ('ROLE', 'DDL', 'DENIED')
+	{
+		my ($total, @journal) = &get_audit_journal($curdb, $type);
+		next if (!$total);
+		print $fh "\n- pgAudit $title{$type} ", '-' x (62 - length($title{$type})), "\n\n";
+		print $fh "Last ", scalar @journal, " of ", &comma_numbers($total), "\n" if ($#journal + 1 < $total);
+		foreach my $e (@journal)
+		{
+			print $fh "$e->{date} - database: $e->{db}, user: $e->{user}, remote: $e->{remote}, app: $e->{app} - ";
+			print $fh ($type eq 'DENIED') ? $e->{message} : $e->{command} . ($e->{object} ne '' ? " $e->{object}" : ''), "\n";
+			print $fh "\t", &anonymize_query($e->{query}), "\n" if ($e->{query} ne '');
+		}
+	}
+}
+
+# Return the total number of statements and the entries kept for a journal
+sub get_audit_journal
+{
+	my ($curdb, $type) = @_;
+
+	my $info = $audit_info{$curdb};
+	my $total = 0;
+	if ($type eq 'DENIED') {
+		map { $total += &sum_values($_) } values %{$info->{denied}};
+	} else {
+		$total = &sum_values($info->{class}{$type}) if (exists $info->{class}{$type});
+	}
+	my @journal = ();
+	if (exists $info->{journal} && exists $info->{journal}{$type})
+	{
+		&trim_audit_journal($info->{journal}{$type});
+		@journal = @{$info->{journal}{$type}};
+	}
+
+	return ($total, @journal);
+}
+
 sub parse_query
 {
 	my $fmt = shift;
@@ -18278,6 +18650,14 @@ sub parse_query
 	my $cur_last_log_timestamp = "$prefix_vars{'t_year'}-$prefix_vars{'t_month'}-$prefix_vars{'t_day'} " .
 				     "$prefix_vars{t_hour}:$prefix_vars{t_min}:$prefix_vars{t_sec}";
 
+	# Entries of the pgAudit extension. The audited statement is free text that
+	# must not be searched for the messages of PostgreSQL. The log level depends
+	# on pgaudit.log_level, whatever it is they are not events.
+	my $is_audit = ($prefix_vars{'t_query'} =~ /^AUDIT: (?:SESSION|OBJECT),\d+,\d+,/) ? 1 : 0;
+	$prefix_vars{'t_loglevel'} = 'LOG' if ($is_audit);
+	# The previous entry of this backend is now complete
+	&store_audit_entry($t_pid) if (exists $cur_audit{$t_pid});
+
 	# Delete old bind query temporary storage
 	foreach my $p (keys %last_execute_stmt) {
 		delete $last_execute_stmt{$p} if ($p > $t_pid);
@@ -18289,7 +18669,7 @@ sub parse_query
 	####
 	if ($prefix_vars{'t_loglevel'} eq 'LOG')
 	{
-		if (&change_log_level($prefix_vars{'t_query'}))
+		if (!$is_audit && &change_log_level($prefix_vars{'t_query'}))
 		{
 			$prefix_vars{'t_origloglevel'} = 'EVENTLOG';
 			$prefix_vars{'t_loglevel'} = 'ERROR';
@@ -18344,7 +18724,7 @@ sub parse_query
 	}
 
 	# Do not process DEALLOCATE lines
-	if ($prefix_vars{'t_query'} =~ /statement: DEALLOCATE/) {
+	if (!$is_audit && $prefix_vars{'t_query'} =~ /statement: DEALLOCATE/) {
 		return;
 	}
 
@@ -18377,7 +18757,7 @@ sub parse_query
 	# Save previous temporary file information with same pid to not overwrite it
 	if ($prefix_vars{'t_loglevel'} =~ $main_log_regex)
 	{
-		if ($prefix_vars{'t_query'} !~ /temporary file: path .*, size \d+/
+		if (($is_audit || $prefix_vars{'t_query'} !~ /temporary file: path .*, size \d+/)
 			&& exists $cur_temp_info{$t_pid})
 		{
 			&store_temporary_and_lock_infos($t_pid);
@@ -18387,7 +18767,7 @@ sub parse_query
 		{
 			&store_temporary_and_lock_infos($t_pid);
 		}
-		if (($prefix_vars{'t_query'} !~ /acquired [^\s]+ on [^\s]+ .* after [0-9\.]+ ms/)
+		if (($is_audit || $prefix_vars{'t_query'} !~ /acquired [^\s]+ on [^\s]+ .* after [0-9\.]+ ms/)
 			&& exists $cur_lock_info{$t_pid})
 		{
 			&store_temporary_and_lock_infos($t_pid);
@@ -18464,6 +18844,24 @@ sub parse_query
 		$per_minute_info{$curdb}{$date_part}{$prefix_vars{'t_hour'}}{"$prefix_vars{'t_min'}"}{session}{second}{$prefix_vars{'t_sec'}} = $sess_count;
 	}
 
+	# pgAudit entries are not queries, they are stored when the next message of
+	# the backend is found: the statement can be written on several lines.
+	if ($is_audit)
+	{
+		$cur_audit{$t_pid} = {
+			entry => substr($prefix_vars{'t_query'}, 7),
+			cur_db => $curdb,
+			date => $cur_last_log_timestamp,
+			ms => $prefix_vars{'t_ms'} || 0,
+			line => $nlines,
+			dbname => $prefix_vars{'t_dbname'} || 'unknown',
+			user => $prefix_vars{'t_dbuser'} || 'unknown',
+			host => $prefix_vars{'t_client'} || $prefix_vars{'t_dbclient'} || 'unknown',
+			app => $prefix_vars{'t_appname'} || 'unknown',
+		};
+		return;
+	}
+
 	# Stores lock activity
 	if ($is_log_level && ($prefix_vars{'t_query'} =~ /acquired ([^\s]+) on ([^\s]+) .* after ([0-9\.]+) ms/))
 	{
@@ -18530,6 +18928,8 @@ sub parse_query
 	if ($is_log_level && ($prefix_vars{'t_query'} =~ /connection received: host=([^\s]+)(?: port=(\d+))?/))
 	{
 		$current_sessions{$t_pid}{host} = $1;
+		# The statement IDs of pgAudit restart with each session
+		delete $last_audit_id{$t_pid};
 		return if ($disable_connection);
 		$conn_received{$t_pid} = $1;
 		$conn_received{$t_pid} = _gethostbyaddr($conn_received{$t_pid}) if ($dns_resolv);
@@ -19617,6 +20017,9 @@ sub store_queries
 
 		# Stores the number of errors per code
 		$errors_code{$ci->{cur_db}}{$ci->{sqlstate}}++ if ($ci->{sqlstate});
+
+		# pgAudit does not log the statements refused by PostgreSQL
+		&store_denied_access($ci) if ($ci->{loglevel} eq 'ERROR');
 
 		# Stores normalized query samples
 		if ($sample > 0)
@@ -20949,7 +21352,7 @@ sub build_log_line_prefix_regex
 	# replace %% by a single %
 	$llp =~ s/\%\%/\%/g;
 	$q_prefix =~ s/\%\%/\%/g;
-	$q_prefix = qr/$q_prefix\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:[0-9A-Z]{5}:\s+)?(.*)/;
+	$q_prefix = qr/$q_prefix\s*(LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT|HINT|CONTEXT|LOCATION):\s+(?:(?!AUDIT:)[0-9A-Z]{5}:\s+)?(.*)/;
 
 	# t_session_id (%c) can naturaly replace pid as unique session id
 	# when it is given in log_line_prefix and pid is not present.

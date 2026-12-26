@@ -1,0 +1,79 @@
+2026-12-26 17:07:04.158 EAT,,,14683,,6b2fca08.395b,1,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"starting PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.159 EAT,,,14683,,6b2fca08.395b,2,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"listening on Unix socket ""/tmp/pga/.s.PGSQL.5499""",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.161 EAT,,,14687,,6b2fca08.395f,1,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"database system was shut down at 2026-12-26 17:07:04 EAT",,,,,,,,,"","startup",,0
+2026-12-26 17:07:04.165 EAT,,,14683,,6b2fca08.395b,3,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"database system is ready to accept connections",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.248 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,1,"CREATE EXTENSION",2026-12-26 17:07:04 EAT,3/2,0,LOG,00000,"AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION pgaudit;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.251 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,2,"CREATE EXTENSION",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 3.105 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.252 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,3,"CREATE ROLE",2026-12-26 17:07:04 EAT,3/3,731,LOG,00000,"AUDIT: SESSION,2,1,ROLE,CREATE ROLE,,,CREATE ROLE auditor;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.252 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,4,"CREATE ROLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.312 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.258 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,5,"CREATE ROLE",2026-12-26 17:07:04 EAT,3/4,732,LOG,00000,"AUDIT: SESSION,3,1,ROLE,CREATE ROLE,,,CREATE ROLE alice LOGIN PASSWORD <REDACTED>,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.258 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,6,"CREATE ROLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 6.318 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.259 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,7,"GRANT ROLE",2026-12-26 17:07:04 EAT,3/5,733,LOG,00000,"AUDIT: SESSION,4,1,ROLE,GRANT ROLE,,,GRANT auditor TO alice;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.259 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,8,"GRANT ROLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.470 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.259 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,9,"CREATE SCHEMA",2026-12-26 17:07:04 EAT,3/6,734,LOG,00000,"AUDIT: SESSION,5,1,DDL,CREATE SCHEMA,SCHEMA,app,CREATE SCHEMA app;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.259 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,10,"CREATE SCHEMA",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.487 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.263 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,11,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/7,735,LOG,00000,"AUDIT: SESSION,6,1,DDL,CREATE SEQUENCE,SEQUENCE,app.account_id_seq,""CREATE TABLE app.account (
+  id serial primary key,
+  name text
+);"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.263 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,12,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/7,735,LOG,00000,"AUDIT: SESSION,6,1,DDL,CREATE TABLE,TABLE,app.account,""CREATE TABLE app.account (
+  id serial primary key,
+  name text
+);"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.263 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,13,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/7,735,LOG,00000,"AUDIT: SESSION,6,1,DDL,CREATE INDEX,INDEX,app.account_pkey,""CREATE TABLE app.account (
+  id serial primary key,
+  name text
+);"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.263 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,14,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/7,735,LOG,00000,"AUDIT: SESSION,6,1,DDL,ALTER SEQUENCE,SEQUENCE,app.account_id_seq,""CREATE TABLE app.account (
+  id serial primary key,
+  name text
+);"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.264 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,15,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 4.329 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.265 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,16,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/8,736,LOG,00000,"AUDIT: SESSION,7,1,DDL,CREATE TABLE,TABLE,app.salary,""CREATE TABLE app.salary(id int, amount int);"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.265 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,17,"CREATE TABLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.834 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.265 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,18,"GRANT",2026-12-26 17:07:04 EAT,3/9,737,LOG,00000,"AUDIT: SESSION,8,1,ROLE,GRANT,SCHEMA,,GRANT USAGE ON SCHEMA app TO alice;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.265 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,19,"GRANT",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.531 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.266 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,20,"GRANT",2026-12-26 17:07:04 EAT,3/10,738,LOG,00000,"AUDIT: SESSION,9,1,ROLE,GRANT,TABLE,,""GRANT ALL ON app.account TO alice, auditor;"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.266 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,21,"GRANT",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.334 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.266 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,22,"GRANT",2026-12-26 17:07:04 EAT,3/11,739,LOG,00000,"AUDIT: SESSION,10,1,ROLE,GRANT,SEQUENCE,,GRANT ALL ON SEQUENCE app.account_id_seq TO alice;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.266 EAT,"postgres","postgres",14692,"[local]",6b2fca08.3964,23,"GRANT",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.338 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.269 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,1,"INSERT",2026-12-26 17:07:04 EAT,4/2,0,LOG,00000,"AUDIT: OBJECT,1,1,WRITE,INSERT,TABLE,app.account,""INSERT INTO app.account (name) VALUES ('a'), ('b');"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.271 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,2,"INSERT",2026-12-26 17:07:04 EAT,4/2,0,LOG,00000,"AUDIT: SESSION,1,1,WRITE,INSERT,TABLE,app.account,""INSERT INTO app.account (name) VALUES ('a'), ('b');"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.271 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,3,"INSERT",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 2.662 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,4,"SELECT",2026-12-26 17:07:04 EAT,4/3,0,LOG,00000,"AUDIT: OBJECT,2,1,READ,SELECT,TABLE,app.account,""SELECT id,
+       name
+  FROM app.account
+ WHERE name = 'statement: foo, """"bar""""';"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,5,"SELECT",2026-12-26 17:07:04 EAT,4/3,0,LOG,00000,"AUDIT: SESSION,2,1,READ,SELECT,TABLE,app.account,""SELECT id,
+       name
+  FROM app.account
+ WHERE name = 'statement: foo, """"bar""""';"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,6,"SELECT",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 0.496 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,7,"SELECT",2026-12-26 17:07:04 EAT,4/4,0,LOG,00000,"AUDIT: OBJECT,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,8,"SELECT",2026-12-26 17:07:04 EAT,4/4,0,LOG,00000,"AUDIT: SESSION,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.272 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,9,"SELECT",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 0.304 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,10,"UPDATE",2026-12-26 17:07:04 EAT,4/5,0,LOG,00000,"AUDIT: OBJECT,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,11,"UPDATE",2026-12-26 17:07:04 EAT,4/5,0,LOG,00000,"AUDIT: SESSION,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,12,"UPDATE",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 0.424 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,13,"SELECT",2026-12-26 17:07:04 EAT,4/6,0,ERROR,42501,"permission denied for table salary",,,,,,"SELECT * FROM app.salary;",,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,14,"DROP TABLE",2026-12-26 17:07:04 EAT,4/7,0,ERROR,42501,"must be owner of table account",,,,,,"DROP TABLE app.account;",,,"psql","client backend",,0
+2026-12-26 17:07:04.273 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,15,"DO",2026-12-26 17:07:04 EAT,4/8,0,LOG,00000,"AUDIT: SESSION,5,1,FUNCTION,DO,,,""DO $$ BEGIN
+  EXECUTE 'DELETE FROM app.account WHERE id = 2';
+END $$;"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.274 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,16,"DO",2026-12-26 17:07:04 EAT,4/8,0,LOG,00000,"AUDIT: OBJECT,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.274 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,17,"DO",2026-12-26 17:07:04 EAT,4/8,0,LOG,00000,"AUDIT: SESSION,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.274 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,18,"DO",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 1.172 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.275 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,19,"SELECT",2026-12-26 17:07:04 EAT,4/9,0,LOG,00000,"AUDIT: OBJECT,6,1,READ,SELECT,TABLE,app.account,""SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.275 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,20,"SELECT",2026-12-26 17:07:04 EAT,4/9,0,LOG,00000,"AUDIT: SESSION,6,1,READ,SELECT,TABLE,app.account,""SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');"",<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.275 EAT,"alice","postgres",14693,"[local]",6b2fca08.3965,21,"SELECT",2026-12-26 17:07:04 EAT,4/0,0,LOG,00000,"duration: 0.340 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.278 EAT,"postgres","postgres",14694,"[local]",6b2fca08.3966,1,"ALTER TABLE",2026-12-26 17:07:04 EAT,3/13,743,LOG,00000,"AUDIT: SESSION,1,1,DDL,ALTER TABLE,TABLE,app.account,ALTER TABLE app.account ADD COLUMN email text;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.280 EAT,"postgres","postgres",14694,"[local]",6b2fca08.3966,2,"ALTER TABLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 2.834 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.280 EAT,"postgres","postgres",14694,"[local]",6b2fca08.3966,3,"REVOKE ROLE",2026-12-26 17:07:04 EAT,3/14,744,LOG,00000,"AUDIT: SESSION,2,1,ROLE,REVOKE ROLE,,,REVOKE auditor FROM alice;,<not logged>",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.280 EAT,"postgres","postgres",14694,"[local]",6b2fca08.3966,4,"REVOKE ROLE",2026-12-26 17:07:04 EAT,3/0,0,LOG,00000,"duration: 0.254 ms",,,,,,,,,"psql","client backend",,0
+2026-12-26 17:07:04.282 EAT,,,14683,,6b2fca08.395b,4,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"received fast shutdown request",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.283 EAT,,,14683,,6b2fca08.395b,5,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"aborting any active transactions",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.285 EAT,,,14683,,6b2fca08.395b,6,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"background worker ""logical replication launcher"" (PID 14690) exited with exit code 1",,,,,,,,,"","postmaster",,0
+2026-12-26 17:07:04.286 EAT,,,14685,,6b2fca08.395d,1,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"shutting down",,,,,,,,,"","checkpointer",,0
+2026-12-26 17:07:04.287 EAT,,,14685,,6b2fca08.395d,2,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"checkpoint starting: shutdown immediate",,,,,,,,,"","checkpointer",,0
+2026-12-26 17:07:04.291 EAT,,,14685,,6b2fca08.395d,3,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"checkpoint complete: wrote 93 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.002 s, total=0.005 s; sync files=74, longest=0.001 s, average=0.001 s; distance=237 kB, estimate=237 kB; lsn=0/153C4D8, redo lsn=0/153C4D8",,,,,,,,,"","checkpointer",,0
+2026-12-26 17:07:04.294 EAT,,,14683,,6b2fca08.395b,7,,2026-12-26 17:07:04 EAT,,0,LOG,00000,"database system is shut down",,,,,,,,,"","postmaster",,0

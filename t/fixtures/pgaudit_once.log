@@ -1,0 +1,69 @@
+2026-12-26 17:07:04.827 EAT [14717]: user=,db=,app=,client= LOG:  starting PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-26 17:07:04.827 EAT [14717]: user=,db=,app=,client= LOG:  listening on Unix socket "/tmp/pga/.s.PGSQL.5499"
+2026-12-26 17:07:04.830 EAT [14721]: user=,db=,app=,client= LOG:  database system was shut down at 2026-12-26 17:07:04 EAT
+2026-12-26 17:07:04.833 EAT [14717]: user=,db=,app=,client= LOG:  database system is ready to accept connections
+2026-12-26 17:07:04.912 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,CREATE EXTENSION,,,CREATE EXTENSION pgaudit;,<not logged>,0
+2026-12-26 17:07:04.915 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 2.483 ms
+2026-12-26 17:07:04.915 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,CREATE ROLE,,,CREATE ROLE auditor;,<not logged>,0
+2026-12-26 17:07:04.915 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.395 ms
+2026-12-26 17:07:04.919 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,ROLE,CREATE ROLE,,,CREATE ROLE alice LOGIN PASSWORD <REDACTED>,<not logged>,0
+2026-12-26 17:07:04.919 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 3.749 ms
+2026-12-26 17:07:04.919 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,ROLE,GRANT ROLE,,,GRANT auditor TO alice;,<not logged>,0
+2026-12-26 17:07:04.919 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.427 ms
+2026-12-26 17:07:04.920 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,DDL,CREATE SCHEMA,SCHEMA,app,CREATE SCHEMA app;,<not logged>,0
+2026-12-26 17:07:04.920 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.388 ms
+2026-12-26 17:07:04.922 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE SEQUENCE,SEQUENCE,app.account_id_seq,"CREATE TABLE app.account (
+	  id serial primary key,
+	  name text
+	);",<not logged>,0
+2026-12-26 17:07:04.923 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE TABLE,TABLE,app.account,<previously logged>,<previously logged>,0
+2026-12-26 17:07:04.923 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,CREATE INDEX,INDEX,app.account_pkey,<previously logged>,<previously logged>,0
+2026-12-26 17:07:04.923 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,DDL,ALTER SEQUENCE,SEQUENCE,app.account_id_seq,<previously logged>,<previously logged>,0
+2026-12-26 17:07:04.923 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 2.900 ms
+2026-12-26 17:07:04.923 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,7,1,DDL,CREATE TABLE,TABLE,app.salary,"CREATE TABLE app.salary(id int, amount int);",<not logged>,0
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.653 ms
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,8,1,ROLE,GRANT,SCHEMA,,GRANT USAGE ON SCHEMA app TO alice;,<not logged>,0
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.431 ms
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,9,1,ROLE,GRANT,TABLE,,"GRANT ALL ON app.account TO alice, auditor;",<not logged>,0
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.200 ms
+2026-12-26 17:07:04.924 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,10,1,ROLE,GRANT,SEQUENCE,,GRANT ALL ON SEQUENCE app.account_id_seq TO alice;,<not logged>,0
+2026-12-26 17:07:04.925 EAT [14726]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.175 ms
+2026-12-26 17:07:04.927 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,1,1,WRITE,INSERT,TABLE,app.account,"INSERT INTO app.account (name) VALUES ('a'), ('b');",<not logged>,2
+2026-12-26 17:07:04.929 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,WRITE,INSERT,TABLE,app.account,<previously logged>,<previously logged>,2
+2026-12-26 17:07:04.929 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 2.344 ms
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,2,1,READ,SELECT,TABLE,app.account,"SELECT id,
+	       name
+	  FROM app.account
+	 WHERE name = 'statement: foo, ""bar""';",<not logged>,0
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,READ,SELECT,TABLE,app.account,<previously logged>,<previously logged>,0
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.498 ms
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,3,1,READ,SELECT,TABLE,app.account,SELECT count(*) FROM app.account WHERE name = 'still waiting for approval';,<not logged>,1
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,3,1,READ,SELECT,TABLE,app.account,<previously logged>,<previously logged>,1
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.248 ms
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,4,1,WRITE,UPDATE,TABLE,app.account,UPDATE app.account SET name = '<b>bold</b>' WHERE id = 1;,<not logged>,1
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,4,1,WRITE,UPDATE,TABLE,app.account,<previously logged>,<previously logged>,1
+2026-12-26 17:07:04.930 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.384 ms
+2026-12-26 17:07:04.931 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] ERROR:  permission denied for table salary
+2026-12-26 17:07:04.931 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  SELECT * FROM app.salary;
+2026-12-26 17:07:04.931 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] ERROR:  must be owner of table account
+2026-12-26 17:07:04.931 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] STATEMENT:  DROP TABLE app.account;
+2026-12-26 17:07:04.931 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,1,FUNCTION,DO,,,"DO $$ BEGIN
+	  EXECUTE 'DELETE FROM app.account WHERE id = 2';
+	END $$;",<not logged>,0
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,5,2,WRITE,DELETE,TABLE,app.account,DELETE FROM app.account WHERE id = 2,<not logged>,1
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,5,2,WRITE,DELETE,TABLE,app.account,<previously logged>,<previously logged>,1
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 1.005 ms
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: OBJECT,6,1,READ,SELECT,TABLE,app.account,"SELECT id FROM app.account WHERE name IN ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg', 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh', 'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii');",<not logged>,0
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,6,1,READ,SELECT,TABLE,app.account,<previously logged>,<previously logged>,0
+2026-12-26 17:07:04.932 EAT [14727]: user=alice,db=postgres,app=psql,client=[local] LOG:  duration: 0.293 ms
+2026-12-26 17:07:04.936 EAT [14728]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,ALTER TABLE,TABLE,app.account,ALTER TABLE app.account ADD COLUMN email text;,<not logged>,0
+2026-12-26 17:07:04.936 EAT [14728]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 1.182 ms
+2026-12-26 17:07:04.936 EAT [14728]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,ROLE,REVOKE ROLE,,,REVOKE auditor FROM alice;,<not logged>,0
+2026-12-26 17:07:04.936 EAT [14728]: user=postgres,db=postgres,app=psql,client=[local] LOG:  duration: 0.437 ms
+2026-12-26 17:07:04.939 EAT [14717]: user=,db=,app=,client= LOG:  received fast shutdown request
+2026-12-26 17:07:04.940 EAT [14717]: user=,db=,app=,client= LOG:  aborting any active transactions
+2026-12-26 17:07:04.943 EAT [14717]: user=,db=,app=,client= LOG:  background worker "logical replication launcher" (PID 14724) exited with exit code 1
+2026-12-26 17:07:04.943 EAT [14719]: user=,db=,app=,client= LOG:  shutting down
+2026-12-26 17:07:04.944 EAT [14719]: user=,db=,app=,client= LOG:  checkpoint starting: shutdown immediate
+2026-12-26 17:07:04.948 EAT [14719]: user=,db=,app=,client= LOG:  checkpoint complete: wrote 93 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.002 s, total=0.005 s; sync files=74, longest=0.001 s, average=0.001 s; distance=237 kB, estimate=237 kB; lsn=0/153C4D8, redo lsn=0/153C4D8
+2026-12-26 17:07:04.951 EAT [14717]: user=,db=,app=,client= LOG:  database system is shut down
