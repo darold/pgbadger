@@ -1721,7 +1721,11 @@ if (($incremental || $last_parsed) && !$remote_host)
 			# Set regex to parse the log file
 			$fmt = set_parser_regex($fmt);
 
-			if (($fmt ne 'pgbouncer') && ($saved_last_line{current_pos} > 0))
+			# The csv and binary formats are always read from the start of
+			# the file, the saved offset does not apply to them. With -f
+			# it is reset when the last parsed file is read, not when the
+			# format is autodetected.
+			if (($fmt ne 'pgbouncer') && ($fmt ne 'csv') && ($fmt ne 'binary') && ($saved_last_line{current_pos} > 0))
 			{
 				my ($retcode, $msg) = &check_file_changed($f, $file_size{$f}, $fmt, $saved_last_line{datetime}, $saved_last_line{current_pos});
 				if (!$retcode)
