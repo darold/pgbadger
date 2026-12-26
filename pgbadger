@@ -7486,7 +7486,7 @@ sub dump_as_text
 	# Global information
 	my $curdate    = localtime(time);
 	my $fmt_nlines = &comma_numbers($overall_stat{nlines}{$curdb});
-	my $total_time = timestr($td);
+	my $total_time = timestr($td || timediff(Benchmark->new, $t0));
 	$total_time =~ s/^([\.0-9]+) wallclock.*/$1/;
 	$total_time = &convert_time($total_time * 1000);
 	my $logfile_str = $log_files[0];
@@ -8234,7 +8234,7 @@ sub dump_error_as_text
 	# Global information
 	my $curdate    = localtime(time);
 	my $fmt_nlines = &comma_numbers($overall_stat{nlines}{$curdb});
-	my $total_time = timestr($td);
+	my $total_time = timestr($td || timediff(Benchmark->new, $t0));
 	$total_time =~ s/^([\.0-9]+) wallclock.*/$1/;
 	$total_time = &convert_time($total_time * 1000);
 	my $logfile_str = $log_files[0];
