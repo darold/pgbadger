@@ -17001,7 +17001,6 @@ sub get_first_day
 
 	my $fht = new IO::File;
 	$fht->open("< $file") or localdie("FATAL: can't open file $file, $!\n");
-	binmode($fht);
 	my $trailer = '';
 	if (seek($fht, -64, 2))
 	{
