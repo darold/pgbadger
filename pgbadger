@@ -1025,6 +1025,11 @@ my $regex_prefix_queryid = qr/(?:queryid)=([^,]*)/;
 my $regex_prefix_sqlstate = qr/(?:error_code|state|state_code)=([^,]*)/;
 my $regex_prefix_backendtype = qr/(?:backend_type|btype)=([^,]*)/;
 
+# Match runs of plain text separated by JSON escapes. Repeat in blocks
+# below the limit of 32766 repetitions in Perl 5.22, so a long query
+# with many escaped quotes is still read in full.
+my $json_string = qr/"([^"\\]*(?:(?:\\.[^"\\]*){1,32765}+)*)"\s*[,}]/;
+
 # Set pattern to look for query type
 my $action_regex = qr/^[\s\(]*(DELETE|INSERT|UPDATE|SELECT|COPY|WITH|CREATE|DROP|ALTER|TRUNCATE|BEGIN|COMMIT|ROLLBACK|START|END|SAVEPOINT|DECLARE|CLOSE|FETCH|MOVE)/is;
 
@@ -5739,23 +5744,23 @@ sub parse_jsonlog_input
 	if ($str =~ m/"state_code":\s*"(.*?)"(?:,"|\})/) {
 		$infos{'t_sqlstate'} = $1;
 	}
-	if ($str =~ m/"message":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"message":\s*$json_string/o) {
 		$infos{'t_query'} = unescape_jsonlog($1);
-	} elsif ($str =~ m/"statement":\s*"(.*?)"(?:,"|\})/) {
+	} elsif ($str =~ m/"statement":\s*$json_string/o) {
 		$infos{'t_query'} = unescape_jsonlog($1);
 	}
 
 	# Set ERROR additional information
-	if ($str =~ m/"(?:detail_log|detail)":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"(?:detail_log|detail)":\s*$json_string/o) {
 		$infos{'t_detail'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"hint":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"hint":\s*$json_string/o) {
 		$infos{'t_hint'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"context":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"context":\s*$json_string/o) {
 		$infos{'t_context'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"(?:statement|internal_query)":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"(?:statement|internal_query)":\s*$json_string/o) {
 		$infos{'t_statement'} = unescape_jsonlog($1);
 	}
 
@@ -5839,18 +5844,18 @@ sub parse_jsonazure_input
 	if ($str =~ m/"record_sql_state_code_s":\s*"(.*?)"(?:,\s*"|\})/) {
 		$infos{'t_sqlstate'} = $1;
 	}
-	if ($str =~ m/"record_query_s":\s*"(.*?)"(?:,\s*"|\})/) {
+	if ($str =~ m/"record_query_s":\s*$json_string/o) {
 		$infos{'t_query'} = unescape_jsonlog($1);
 	}
 
 	# Set ERROR additional information
-	if ($str =~ m/"record_detail_s":\s*"(.*?)"(?:,\s*"|\})/) {
+	if ($str =~ m/"record_detail_s":\s*$json_string/o) {
 		$infos{'t_detail'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"record_hint_s":\s*"(.*?)"(?:,\s*"|\})/) {
+	if ($str =~ m/"record_hint_s":\s*$json_string/o) {
 		$infos{'t_hint'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"record_context_s":\s*"(.*?)"(?:,\s*"|\})/) {
+	if ($str =~ m/"record_context_s":\s*$json_string/o) {
 		$infos{'t_context'} = unescape_jsonlog($1);
 	}
 
@@ -6089,21 +6094,21 @@ sub parse_jsoncnpg_input
 	if ($str =~ m/"sql_state_code":\s*"(.*?)"(?:,"|\})/) {
 		$infos{'t_sqlstate'} = $1;
 	}
-	if ($str =~ m/"message":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"message":\s*$json_string/o) {
 		$infos{'t_query'} = unescape_jsonlog($1);
 	}
 
 	# Set ERROR additional information
-	if ($str =~ m/"detail":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"detail":\s*$json_string/o) {
 		$infos{'t_detail'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"hint":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"hint":\s*$json_string/o) {
 		$infos{'t_hint'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"context":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"context":\s*$json_string/o) {
 		$infos{'t_context'} = unescape_jsonlog($1);
 	}
-	if ($str =~ m/"internal_query":\s*"(.*?)"(?:,"|\})/) {
+	if ($str =~ m/"internal_query":\s*$json_string/o) {
 		$infos{'t_statement'} = unescape_jsonlog($1);
 	}
 
