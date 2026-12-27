@@ -6689,6 +6689,52 @@ sub remove_alias
 	return $str;
 }
 
+# Remove /* ... */ comments, replaced by $replacement. PostgreSQL block
+# comments nest, so a comment ends at the */ matching its /*, not at the
+# first */: in /* outer /* inner */ still comment */ the whole text is
+# one comment. Only a query with more than one comment opener can nest,
+# keep the plain substitution otherwise.
+sub remove_block_comments
+{
+	my ($str, $replacement) = @_;
+
+	my $first = index($str, '/*');
+	return $str if ($first < 0);
+	if (index($str, '/*', $first + 2) < 0) {
+		$str =~ s/\/\*(.*?)\*\//$replacement/gs;
+		return $str;
+	}
+
+	my $out = '';
+	my $pos = 0;
+	while (1) {
+		my $open = index($str, '/*', $pos);
+		last if ($open < 0);
+		my $depth = 1;
+		my $scan = $open + 2;
+		while ($depth > 0) {
+			my $next_open = index($str, '/*', $scan);
+			my $next_close = index($str, '*/', $scan);
+			last if ($next_close < 0);
+			if ($next_open >= 0 && $next_open < $next_close) {
+				$depth++;
+				$scan = $next_open + 2;
+			} else {
+				$depth--;
+				$scan = $next_close + 2;
+			}
+		}
+		# An unclosed comment is left as it is, like the plain
+		# substitution leaves it.
+		last if ($depth > 0);
+		$out .= substr($str, $pos, $open - $pos) . $replacement;
+		$pos = $scan;
+	}
+	$out .= substr($str, $pos);
+
+	return $out;
+}
+
 # Normalize SQL queries by removing parameters
 sub normalize_query
 {
@@ -6708,7 +6754,7 @@ sub normalize_query
 
 	# Remove comments /* ... */
 	if (!$keep_comments && index($orig_query, '/*') >= 0) {
-		$orig_query =~ s/\/\*(.*?)\*\///gs;
+		$orig_query = &remove_block_comments($orig_query, '');
 	}
 
 	# Set the entire query lowercase but keep case on object name between
@@ -6931,7 +6977,7 @@ sub bind_template_info
 	# these are removed in the same order than in normalize_query()
 	my $n = () = $t =~ /\$\d/g;
 	my $s = $t;
-	$s =~ s/\/\*(.*?)\*\// /gs if (!$keep_comments);
+	$s = &remove_block_comments($s, ' ') if (!$keep_comments);
 	$s =~ s/'[^']*'/ /gs;
 	return if (index($s, "'") >= 0);
 	$s =~ s/\s*--[^\n]+[\n]/\n/gs if (!$keep_comments);
@@ -6942,7 +6988,7 @@ sub bind_template_info
 	# have been removed like in normalize_query(). The removal must not
 	# change the placeholders, like in $1/**/0.
 	$s = $t;
-	$s =~ s/\/\*(.*?)\*\///gs if (!$keep_comments);
+	$s = &remove_block_comments($s, '') if (!$keep_comments);
 	return if (join(',', $s =~ /\$\d+/g) ne join(',', $t =~ /\$\d+/g));
 	return if ($s =~ /[^\s(,=<>!:\[+*\/|&^~\-]\$\d/ || $s =~ /\$\d+[^\s),=<>!:\];+*\/|&^~\d]/);
 
@@ -7094,7 +7140,7 @@ sub anonymize_query
 
 	# Remove comments
 	if (!$keep_comments) {
-		$orig_query =~ s/\/\*(.*?)\*\///gs;
+		$orig_query = &remove_block_comments($orig_query, '');
 	}
 
 	# Clean query

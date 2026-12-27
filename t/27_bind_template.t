@@ -13,7 +13,7 @@ open(my $fh, '<', 'pgbadger') or die "FATAL: can not open pgbadger, $!\n";
 my $src = do { local $/; <$fh> };
 close($fh);
 my $code = '';
-foreach my $s ('remove_alias', 'normalize_query', 'bind_template_info', 'normalize_bind_template', 'replace_bind_parameters') {
+foreach my $s ('remove_alias', 'remove_block_comments', 'normalize_query', 'bind_template_info', 'normalize_bind_template', 'replace_bind_parameters') {
 	$src =~ /(^sub $s\n\{.*?^\}\n)/ms or die "FATAL: function $s not found\n";
 	$code .= $1;
 }
@@ -58,6 +58,7 @@ my @tests = (
 	['SELECT * FROM t WHERE a = \'$1\'', q{$1 = 'x'}, 0],
 	['SELECT "$1" FROM t WHERE a = $1', q{$1 = 'x'}, 0],
 	['SELECT * FROM t /* $1 */ WHERE a = $1', q{$1 = 'x'}, 0],
+	['SELECT /* outer /* inner */ still comment */ * FROM t WHERE a = $1', q{$1 = 'x'}, 1],
 	['SELECT * FROM t WHERE a = $1-5', q{$1 = 'x'}, 0],
 	['SELECT * FROM t WHERE a = $1$2', q{$1 = 'x', $2 = 'y'}, 0],
 	['SELECT * FROM t WHERE a ?$1', q{$1 = 'x'}, 0],
