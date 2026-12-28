@@ -4766,6 +4766,7 @@ sub process_file
 			# internal pos
 			# errcontext
 			# user query
+			# user query position
 			# file error location
 			# application name
 			# backend type
@@ -4851,7 +4852,7 @@ sub process_file
 					$prefix_vars{'t_hint'} = $row->[15];
 					$prefix_vars{'t_context'} = $row->[18];
 					$prefix_vars{'t_statement'} = $row->[19];
-					$prefix_vars{'t_queryid'} = $row->[24] if ($#{$row} >= 24);
+					$prefix_vars{'t_queryid'} = $row->[25] if ($#{$row} >= 25);
 
 					# Store the current timestamp of the log line
 					&store_current_timestamp($prefix_vars{'t_timestamp'}, $prefix_vars{'t_pid'}, $prefix_vars{'t_dbname'});
