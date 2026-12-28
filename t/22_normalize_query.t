@@ -16,6 +16,7 @@ foreach my $s ('remove_alias', 'remove_block_comments', 'normalize_query') {
 	$code .= $1;
 }
 our $keep_comments = 0;
+our $anonymize = 0;
 eval "$code; 1" or die "FATAL: can not compile normalize_query(), $@\n";
 
 my @tests = (

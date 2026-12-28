@@ -804,6 +804,11 @@ if ( !$rebuild && ($#log_files < 0) && !$journalctl_cmd && !$log_command)
 	}
 }
 
+# No processing is done on the raw data
+if ($anonymize && $dump_raw_csv) {
+	localdie("FATAL: --anonymize can not be used with --dump-raw-csv.\n\n");
+}
+
 # Check that binary format is not mixed with other formats in multiple output mode
 if ($#outfiles >= 1) {
 	my @has_binary = grep { /\.bin$/i } @outfiles;
@@ -2745,11 +2750,13 @@ sub gen_database_report
 		}
 		elsif ($extens eq 'json')
 		{
+			my @saved = &anonymize_json_queries();
 			if ($error_only) {
 				&dump_error_as_json($db);
 			} else {
 				&dump_as_json($db);
 			}
+			&restore_queries(@saved);
 		}
 		elsif ($extens eq 'binary')
 		{
@@ -3920,11 +3927,13 @@ sub write_period_report
 		}
 		elsif ($extens eq 'json')
 		{
+			my @saved = &anonymize_json_queries();
 			if ($error_only) {
 				&dump_error_as_json($db);
 			} else {
 				&dump_as_json($db);
 			}
+			&restore_queries(@saved);
 		}
 		else
 		{
@@ -6931,6 +6940,9 @@ sub normalize_query
 		$orig_query =~ s{\%sqlident(\d+)\%}{'"' . ($identifiers{$1} // '') . '"'}egs;
 	}
 
+	# The numbers following a name and a minus are kept above, they are values too
+	$orig_query =~ s/("[^"]*")|-\d+\b/$1 \/\/ '-?'/ge if ($anonymize);
+
 	# Remove IN values
 	$orig_query =~ s/\bin\s*\([\'0x,\s\?]*\)/in (...)/gs;
 
@@ -7182,6 +7194,56 @@ sub anonymize_query
 	$orig_query =~ s{([^\$])\b(\d+)\b}{ $1 . anonymized_number($1, $anonymization_cache) }xeg;
 
 	return $orig_query;
+}
+
+# The JSON output is made of the statistics themselves, with the queries as they
+# are in the logs. Hide the same values as in the queries of the other outputs
+# and return what restore_queries() needs: in incremental mode the next reports
+# use the same statistics.
+sub anonymize_json_queries
+{
+	return () if (!$anonymize);
+
+	my @fields = ();
+	foreach my $db (values %normalyzed_info)
+	{
+		foreach my $q (values %$db) {
+			push(@fields, \$_->{query}) foreach (values %{$q->{samples} || {}});
+		}
+	}
+	foreach my $top (\%top_slowest, \%top_tempfile_info, \%top_locked_info)
+	{
+		foreach my $list (values %$top) {
+			push(@fields, \$_->[2]) foreach (@$list);
+		}
+	}
+	foreach my $db (values %error_info)
+	{
+		foreach my $e (values %$db) {
+			push(@fields, \$_) foreach (@{$e->{statement} || []});
+		}
+	}
+	# The journals can come from binary files saved without --anonymize
+	foreach my $db (values %audit_info)
+	{
+		foreach my $journal (values %{$db->{journal} || {}}) {
+			push(@fields, \$_->{query}) foreach (@$journal);
+		}
+	}
+
+	my @saved = ();
+	foreach my $f (@fields)
+	{
+		push(@saved, [ $f, $$f ]);
+		$$f = &anonymize_query($$f);
+	}
+
+	return @saved;
+}
+
+sub restore_queries
+{
+	${$_->[0]} = $_->[1] foreach (@_);
 }
 
 # Format numbers with comma for betterparam_cache reading
@@ -14071,7 +14133,7 @@ sub print_cancelled_report
 				my $idx = 1;
 				foreach my $d (sort {$b <=> $a} keys %{$normalyzed_info{$curdb}{$k}{samples}}) {
 					last if ($idx > $sample);
-					$query = &highlight_code($normalyzed_info{$curdb}{$k}{samples}{$d}{query});
+					$query = &highlight_code(&anonymize_query($normalyzed_info{$curdb}{$k}{samples}{$d}{query}));
 					my $md5 = '';
 					$md5 = 'md5: ' . md5_hex($normalyzed_info{$curdb}{$k}{samples}{$d}{query}) if ($enable_checksum);
 					my $details = "Duration: " . &convert_time($d) . "<br />";
@@ -20539,7 +20601,7 @@ sub store_queries
 		return if ($ci->{query} =~ /^[Pp]arameters:/);
 		print $fh "# Query #", $query_numbering++, "\n" if ($query_numbering);
 		$ci->{query} .= ';' if ($ci->{query} !~ /;\s*$/s);
-		print $fh "$ci->{query}\n";
+		print $fh &anonymize_query($ci->{query}), "\n";
 		$overall_stat{'queries_number'}++;
 		return 1;
 	}

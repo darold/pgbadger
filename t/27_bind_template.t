@@ -18,6 +18,7 @@ foreach my $s ('remove_alias', 'remove_block_comments', 'normalize_query', 'bind
 	$code .= $1;
 }
 our $keep_comments = 0;
+our $anonymize = 0;
 our $bind_template_cache = {};
 our $bind_template_cache_old = {};
 our $bind_template_cache_size = 0;
