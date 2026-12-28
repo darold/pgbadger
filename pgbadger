@@ -23389,17 +23389,8 @@ sub new {
 	# Initialize internal stuff.
 	$self->{'_level'} = 0;
 
-	# Array to store placeholders values
-	@{ $self->{'placeholder_values'} } = ();
-
-	# Hash to store dynamic code
-	%{ $self->{'dynamic_code'} } = ();
-
-	# Hash to store and preserve constants
-	%{ $self->{'keyword_constant'} } = ();
-
-	# Hash to store and preserve aliases between double quote
-	%{ $self->{'alias_constant'} } = ();
+	# Storage of the values hidden behind placeholders
+	$self->_reset_query_state();
 
 	# Check comma value, when invalid set to default: end
 	if ( lc( $self->{'comma'} ) ne 'start' ) {
@@ -23436,7 +23427,14 @@ sub query {
 	my $self      = shift;
 	my $new_value = shift;
 
-	$self->{'query'} = $new_value if defined $new_value;
+	# A new query: forget the values hidden behind the placeholders of the
+	# previous one, the placeholders are numbered from 0 for each query so
+	# the old values would be restored in place of the new ones when the
+	# same object is used to format several queries.
+	if ( defined $new_value ) {
+		$self->{'query'} = $new_value;
+		$self->_reset_query_state();
+	}
 
 	$self->{idx_code} = 0;
 
@@ -23659,12 +23657,12 @@ sub content {
 	# Replace placeholders by their original values
 	if ( $#{ $self->{'placeholder_values'} } >= 0 ) {
 		$self->{'content'} =~
-		  s/PLACEHOLDER(\d+)PLACEHOLDER/$self->{ 'placeholder_values' }[$1]/igs;
+		  s/(PLACEHOLDER(\d+)PLACEHOLDER)/$self->{ 'placeholder_values' }[$2] \/\/ $1/igse;
 		$self->{'content'} =~
-s/CODEPART[B]*(\d+)CODEPART[B]*/$self->{ 'placeholder_values' }[$1]/igs;
+s/(CODEPART[B]*(\d+)CODEPART[B]*)/$self->{ 'placeholder_values' }[$2] \/\/ $1/igse;
 	}
 
-	$self->{'content'} =~ s/PGFALIAS(\d+)/$self->{ 'alias_constant' }{$1}/gs;
+	$self->{'content'} =~ s/(PGFALIAS(\d+))/$self->{ 'alias_constant' }{$2} \/\/ $1/gse;
 
 	while ( $self->{'content'} =~
 		s/AAKEYWCONST(\d+)AA/$self->{ 'keyword_constant' }{$1}/s )
@@ -23795,6 +23793,40 @@ sub highlight_code {
 	$token =~ s/(`[^`]*`)/<span class="st0">$1<\/span>/gs;
 
 	return $token;
+}
+
+=head2 _reset_query_state
+
+Initialize the storage of the values hidden behind placeholders during the
+formatting of a query: constants, aliases, dynamic code, comments and operators.
+Called by new() and each time a new query is set by query().
+
+=cut
+
+sub _reset_query_state {
+	my $self = shift;
+
+	# Array to store placeholders values
+	$self->{'placeholder_values'} = [];
+
+	# Hash to store dynamic code
+	$self->{'dynamic_code'} = {};
+	$self->{'idx_code'}     = 0;
+
+	# Hash to store and preserve constants
+	$self->{'keyword_constant'} = {};
+
+	# Hash to store and preserve aliases between double quote
+	$self->{'alias_constant'} = {};
+
+	# Comments hidden by _remove_comments() and _quote_comment_stmt()
+	$self->{'comments'} = {};
+	delete $self->{'comment_str'};
+
+	# Operators quoted or hidden by _quote_operator()
+	$self->{'operator'} = [];
+	delete $self->{'COMMUTATOR'};
+	delete $self->{'NEGATOR'};
 }
 
 =head2 tokenize_sql
@@ -27946,7 +27978,10 @@ sub anonymize {
 		  . "'";
 	}
 
-	$self->query($query);
+	# Process the anonymized query again, keeping the values already hidden
+	# behind placeholders: query() with a new value would forget them.
+	$self->{'query'} = $query;
+	$self->query();
 }
 
 =head2 set_defaults
@@ -28575,7 +28610,7 @@ that was removed by the _remove_dynamic_code() method.
 sub _restore_dynamic_code {
 	my ( $self, $str ) = @_;
 
-	$$str =~ s/TEXTVALUE(\d+)/$self->{dynamic_code}{$1}/gs;
+	$$str =~ s/(TEXTVALUE(\d+))/$self->{dynamic_code}{$2} \/\/ $1/gse;
 
 }
 
@@ -28623,10 +28658,10 @@ sub _restore_operator {
 		$$str =~ s/"$op"/$op/gs;
 	}
 	if ( exists $self->{COMMUTATOR} ) {
-		$$str =~ s/COMMUTATOR(\d+)/$self->{COMMUTATOR}{$1}/igs;
+		$$str =~ s/(COMMUTATOR(\d+))/$self->{COMMUTATOR}{$2} \/\/ $1/igse;
 	}
 	if ( exists $self->{NEGATOR} ) {
-		$$str =~ s/NEGATOR(\d+)/$self->{NEGATOR}{$1}/igs;
+		$$str =~ s/(NEGATOR(\d+))/$self->{NEGATOR}{$2} \/\/ $1/igse;
 	}
 }
 
@@ -28662,7 +28697,7 @@ sub _restore_comment_stmt {
 	my ( $self, $str ) = @_;
 
 	if ( exists $self->{comment_str} ) {
-		$$str =~ s/PGF_CMTSTR(\d+)/$self->{comment_str}{$1}/igs;
+		$$str =~ s/(PGF_CMTSTR(\d+))/$self->{comment_str}{$2} \/\/ $1/igse;
 	}
 }
 
