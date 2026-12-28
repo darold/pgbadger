@@ -399,6 +399,9 @@ my $day_report              = 0;
 my $noexplain               = 0;
 my $log_command             = '';
 my $wide_char               = 0;
+# Set when a line read from the logs contains non-ASCII bytes: the JSON report
+# will then have to decode UTF-8 strings, see decode_report().
+my $log_has_nonascii        = 0;
 my $noweekreport            = 0;
 my $nomerge                 = 0;
 my $query_numbering         = 0;
@@ -2651,6 +2654,8 @@ sub load_multi_output_data
 		my %stats = %{ fd_retrieve($bin_fh) };
 		close($bin_fh);
 
+		$log_has_nonascii ||= ${ $stats{log_has_nonascii} } if (exists $stats{log_has_nonascii});
+
 		# Restore all statistics saved by dump_as_binary()
 		@histogram_query_time = @{ $stats{histogram_query_time} } if (exists $stats{histogram_query_time});
 		@histogram_session_time = @{ $stats{histogram_session_time} } if (exists $stats{histogram_session_time});
@@ -4529,6 +4534,8 @@ sub process_file
 		my $eol_extra = &get_eol_length() - 1;
 		while (my $line = <$lfile>)
 		{
+			$log_has_nonascii = 1 if (!$log_has_nonascii && $line =~ /[^\x00-\x7f]/);
+
 			# We received a signal
 			last if ($terminate);
 
@@ -4767,6 +4774,11 @@ sub process_file
 
 			while (my $row = $csv->getline($lfile))
 			{
+				if (!$log_has_nonascii) {
+					foreach my $f (@$row) {
+						if (defined $f && $f =~ /[^\x00-\x7f]/) { $log_has_nonascii = 1; last; }
+					}
+				}
 				$row =~ s/\r//;
 
 				# We received a signal
@@ -4911,6 +4923,8 @@ sub process_file
 		my $eol_extra = &get_eol_length() - 1;
 		while (my $line = <$lfile>)
 		{
+			$log_has_nonascii = 1 if (!$log_has_nonascii && $line =~ /[^\x00-\x7f]/);
+
 			# We received a signal
 			last if ($terminate);
 
@@ -6304,6 +6318,7 @@ sub detect_new_log_line
 
 	while (my $line = <$lfile>)
 	{
+		$log_has_nonascii = 1 if (!$log_has_nonascii && $line =~ /[^\x00-\x7f]/);
 		$line =~ s/\r//;
 		chomp($line);
 		next if (!$line);
@@ -17342,6 +17357,7 @@ sub load_stats
 	my $fd = shift;
 
 	my %stats = %{ fd_retrieve($fd) };
+	$log_has_nonascii ||= ${ $stats{log_has_nonascii} } if (exists $stats{log_has_nonascii});
 	if (!exists $stats{version})
 	{
 		warn("can not load incompatible binary data, binary file is from version < 4.0.\n");
@@ -18233,6 +18249,7 @@ sub write_binary_data
 
 	return 0 if (!store_fd({
 		'version' => \$VERSION,
+		'log_has_nonascii' => \$log_has_nonascii,
 		'histogram_query_time' => \@histogram_query_time,
 		'histogram_session_time' => \@histogram_session_time,
 		'overall_stat' => \%overall_stat,
@@ -18282,74 +18299,126 @@ sub dump_as_binary
 }
 
 # Log lines are read as bytes, except the fields of csvlog which are decoded by
-# Text::CSV_XS. The UTF-8 strings must be decoded too or their letters would be
-# encoded twice in the JSON output. The other reports need the original data, so
-# this returns a copy of the parts with such strings, or undef without any.
+# Text::CSV_XS. A UTF-8 string read as bytes must be decoded or its letters
+# would be encoded twice in the JSON output.
+
+# Decode in place all the UTF-8 strings of the data of a JSON report. The JSON
+# report is the only output that needs decoded strings, so the data is modified
+# in place: no copy of the structure is needed. $keep records the byte strings
+# that must stay as they are, so that a name that can not be decoded somewhere
+# stays the same everywhere.
 sub decode_strings
 {
-	my ($data, $keep) = @_;
+	my ($data, $keep, $changed) = @_;
 
-	my $copy = undef;
-	if (ref($data) eq 'ARRAY')
+	# Iterative walk: a stack avoids one function call per node
+	my @stack = ($data);
+	while (@stack)
 	{
-		foreach my $i (0 .. $#$data)
+		my $d = pop @stack;
+		if (ref($d) eq 'ARRAY')
 		{
-			my $val = &decode_strings($data->[$i], $keep);
-			next if (!defined $val);
-			$copy ||= [ @$data ];
-			$copy->[$i] = $val;
-		}
-	}
-	elsif (ref($data) eq 'HASH')
-	{
-		foreach my $k (keys %$data)
-		{
-			my $val = &decode_strings($data->{$k}, $keep);
-			my $key = ($k =~ /[^\x00-\x7f]/) ? &decode_strings($k, $keep) : undef;
-			if (defined $key && exists $data->{$key})
+			foreach my $val (@$d)
 			{
-				# Never replace another name
-				$keep->{$k} = 1;
-				$key = undef;
+				if (ref($val)) {
+					push @stack, $val;
+				} elsif (defined $val && $val =~ /[^\x00-\x7f]/) {
+					if (utf8::is_utf8($val)) {
+						# Already decoded, by Text::CSV_XS or with \uXXXX in a JSON
+						# log. An equal string that is not decoded yet must stay
+						# equal to it.
+						my $bytes = $val;
+						utf8::downgrade($bytes, 1);
+						$keep->{$bytes} = 1;
+					} elsif (!%$keep || !$keep->{$val}) {
+						# utf8::decode modifies $bytes only when the whole string
+						# is valid UTF-8, a LATIN1 string is left unchanged
+						my $bytes = $val;
+						if (utf8::decode($bytes)) {
+							$val = $bytes;
+							push @$changed, \$val;
+						}
+					}
+				}
 			}
-			next if (!defined $val && !defined $key);
-			$copy ||= { %$data };
-			delete $copy->{$k};
-			$copy->{defined $key ? $key : $k} = $val || $data->{$k};
 		}
-	}
-	elsif (defined $data && $data =~ /[^\x00-\x7f]/ && !$keep->{$data})
-	{
-		# FB_QUIET leaves in $bytes what is not UTF-8. A string with such bytes,
-		# in LATIN1 for example, is kept as it is.
-		my $bytes = $data;
-		my $str = utf8::downgrade($bytes, 1) ? decode('UTF-8', $bytes, Encode::FB_QUIET) : undef;
-		if (defined $str && $bytes eq '')
+		elsif (ref($d) eq 'HASH')
 		{
-			# Already decoded, by Text::CSV_XS or with \uXXXX in a JSON log. An
-			# equal string that is not decoded yet must stay equal to it.
-			if (utf8::is_utf8($data)) {
-				$keep->{$data} = 1;
-			} else {
-				$copy = $str;
+			foreach my $k (keys %$d)
+			{
+				# The key first, the value may move to another name
+				my $curkey = $k;
+				if ($k =~ /[^\x00-\x7f]/) {
+					if (utf8::is_utf8($k)) {
+						my $bytes = $k;
+						utf8::downgrade($bytes, 1);
+						$keep->{$bytes} = 1;
+					} elsif (!%$keep || !$keep->{$k}) {
+						my $bytes = $k;
+						if (utf8::decode($bytes) && $bytes ne $k) {
+							if (exists $d->{$bytes}) {
+								# Never replace another name
+								$keep->{$k} = 1;
+							} else {
+								$d->{$bytes} = $d->{$k};
+								delete $d->{$k};
+								$curkey = $bytes;
+							}
+						}
+					}
+				}
+
+				my $val = $d->{$curkey};
+				if (ref($val)) {
+					push @stack, $val;
+				} elsif (defined $val && $val =~ /[^\x00-\x7f]/) {
+					if (utf8::is_utf8($val)) {
+						my $bytes = $val;
+						utf8::downgrade($bytes, 1);
+						$keep->{$bytes} = 1;
+					} elsif (!%$keep || !$keep->{$val}) {
+						my $bytes = $val;
+						if (utf8::decode($bytes)) {
+							$d->{$curkey} = $bytes;
+							push @$changed, \$d->{$curkey};
+						}
+					}
+				}
 			}
 		}
 	}
-
-	return $copy;
 }
 
-# Return the data of a JSON report with all UTF-8 strings decoded
+# Second pass, only needed when some byte strings had to be kept: restore them
+# where they were decoded before their name was seen as kept.
+sub fix_kept_strings
+{
+	my ($changed, $keep) = @_;
+
+	foreach my $ref (@$changed)
+	{
+		my $val = $$ref;
+		next if (!defined $val || !utf8::is_utf8($val));
+		my $bytes = encode('UTF-8', $val);
+		$$ref = $bytes if ($keep->{$bytes});
+	}
+}
+
+# Decode in place the data of a JSON report, so that all its UTF-8 strings are
+# written only once encoded in the JSON output
 sub decode_report
 {
 	my $data = shift;
 
-	my %keep = ();
-	my $copy = &decode_strings($data, \%keep);
-	# A name that can not be decoded somewhere must be the same everywhere
-	$copy = &decode_strings($data, \%keep) if (%keep);
+	# Nothing to decode when no line read from the logs had non-ASCII bytes
+	return $data if (!$log_has_nonascii);
 
-	return $copy || $data;
+	my %keep = ();
+	my @changed = ();
+	&decode_strings($data, \%keep, \@changed);
+	&fix_kept_strings(\@changed, \%keep) if (%keep);
+
+	return $data;
 }
 
 sub dump_error_as_json
