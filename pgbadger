@@ -6689,6 +6689,52 @@ sub remove_alias
 	return $str;
 }
 
+# Remove /* ... */ comments, replaced by $replacement. PostgreSQL block
+# comments nest, so a comment ends at the */ matching its /*, not at the
+# first */: in /* outer /* inner */ still comment */ the whole text is
+# one comment. Only a query with more than one comment opener can nest,
+# keep the plain substitution otherwise.
+sub remove_block_comments
+{
+	my ($str, $replacement) = @_;
+
+	my $first = index($str, '/*');
+	return $str if ($first < 0);
+	if (index($str, '/*', $first + 2) < 0) {
+		$str =~ s/\/\*(.*?)\*\//$replacement/gs;
+		return $str;
+	}
+
+	my $out = '';
+	my $pos = 0;
+	while (1) {
+		my $open = index($str, '/*', $pos);
+		last if ($open < 0);
+		my $depth = 1;
+		my $scan = $open + 2;
+		while ($depth > 0) {
+			my $next_open = index($str, '/*', $scan);
+			my $next_close = index($str, '*/', $scan);
+			last if ($next_close < 0);
+			if ($next_open >= 0 && $next_open < $next_close) {
+				$depth++;
+				$scan = $next_open + 2;
+			} else {
+				$depth--;
+				$scan = $next_close + 2;
+			}
+		}
+		# An unclosed comment is left as it is, like the plain
+		# substitution leaves it.
+		last if ($depth > 0);
+		$out .= substr($str, $pos, $open - $pos) . $replacement;
+		$pos = $scan;
+	}
+	$out .= substr($str, $pos);
+
+	return $out;
+}
+
 # Normalize SQL queries by removing parameters
 sub normalize_query
 {
@@ -6708,7 +6754,7 @@ sub normalize_query
 
 	# Remove comments /* ... */
 	if (!$keep_comments && index($orig_query, '/*') >= 0) {
-		$orig_query =~ s/\/\*(.*?)\*\///gs;
+		$orig_query = &remove_block_comments($orig_query, '');
 	}
 
 	# Set the entire query lowercase but keep case on object name between
@@ -6931,7 +6977,7 @@ sub bind_template_info
 	# these are removed in the same order than in normalize_query()
 	my $n = () = $t =~ /\$\d/g;
 	my $s = $t;
-	$s =~ s/\/\*(.*?)\*\// /gs if (!$keep_comments);
+	$s = &remove_block_comments($s, ' ') if (!$keep_comments);
 	$s =~ s/'[^']*'/ /gs;
 	return if (index($s, "'") >= 0);
 	$s =~ s/\s*--[^\n]+[\n]/\n/gs if (!$keep_comments);
@@ -6942,7 +6988,7 @@ sub bind_template_info
 	# have been removed like in normalize_query(). The removal must not
 	# change the placeholders, like in $1/**/0.
 	$s = $t;
-	$s =~ s/\/\*(.*?)\*\///gs if (!$keep_comments);
+	$s = &remove_block_comments($s, '') if (!$keep_comments);
 	return if (join(',', $s =~ /\$\d+/g) ne join(',', $t =~ /\$\d+/g));
 	return if ($s =~ /[^\s(,=<>!:\[+*\/|&^~\-]\$\d/ || $s =~ /\$\d+[^\s),=<>!:\];+*\/|&^~\d]/);
 
@@ -7094,7 +7140,7 @@ sub anonymize_query
 
 	# Remove comments
 	if (!$keep_comments) {
-		$orig_query =~ s/\/\*(.*?)\*\///gs;
+		$orig_query = &remove_block_comments($orig_query, '');
 	}
 
 	# Clean query
@@ -7486,7 +7532,7 @@ sub dump_as_text
 	# Global information
 	my $curdate    = localtime(time);
 	my $fmt_nlines = &comma_numbers($overall_stat{nlines}{$curdb});
-	my $total_time = timestr($td);
+	my $total_time = timestr($td || timediff(Benchmark->new, $t0));
 	$total_time =~ s/^([\.0-9]+) wallclock.*/$1/;
 	$total_time = &convert_time($total_time * 1000);
 	my $logfile_str = $log_files[0];
@@ -8234,7 +8280,7 @@ sub dump_error_as_text
 	# Global information
 	my $curdate    = localtime(time);
 	my $fmt_nlines = &comma_numbers($overall_stat{nlines}{$curdb});
-	my $total_time = timestr($td);
+	my $total_time = timestr($td || timediff(Benchmark->new, $t0));
 	$total_time =~ s/^([\.0-9]+) wallclock.*/$1/;
 	$total_time = &convert_time($total_time * 1000);
 	my $logfile_str = $log_files[0];
@@ -17001,7 +17047,6 @@ sub get_first_day
 
 	my $fht = new IO::File;
 	$fht->open("< $file") or localdie("FATAL: can't open file $file, $!\n");
-	binmode($fht);
 	my $trailer = '';
 	if (seek($fht, -64, 2))
 	{
@@ -18236,10 +18281,81 @@ sub dump_as_binary
 	&write_binary_data($lfh) || localdie ("Couldn't save binary data to \"$current_out_file\"!\n");
 }
 
+# Log lines are read as bytes, except the fields of csvlog which are decoded by
+# Text::CSV_XS. The UTF-8 strings must be decoded too or their letters would be
+# encoded twice in the JSON output. The other reports need the original data, so
+# this returns a copy of the parts with such strings, or undef without any.
+sub decode_strings
+{
+	my ($data, $keep) = @_;
+
+	my $copy = undef;
+	if (ref($data) eq 'ARRAY')
+	{
+		foreach my $i (0 .. $#$data)
+		{
+			my $val = &decode_strings($data->[$i], $keep);
+			next if (!defined $val);
+			$copy ||= [ @$data ];
+			$copy->[$i] = $val;
+		}
+	}
+	elsif (ref($data) eq 'HASH')
+	{
+		foreach my $k (keys %$data)
+		{
+			my $val = &decode_strings($data->{$k}, $keep);
+			my $key = ($k =~ /[^\x00-\x7f]/) ? &decode_strings($k, $keep) : undef;
+			if (defined $key && exists $data->{$key})
+			{
+				# Never replace another name
+				$keep->{$k} = 1;
+				$key = undef;
+			}
+			next if (!defined $val && !defined $key);
+			$copy ||= { %$data };
+			delete $copy->{$k};
+			$copy->{defined $key ? $key : $k} = $val || $data->{$k};
+		}
+	}
+	elsif (defined $data && $data =~ /[^\x00-\x7f]/ && !$keep->{$data})
+	{
+		# FB_QUIET leaves in $bytes what is not UTF-8. A string with such bytes,
+		# in LATIN1 for example, is kept as it is.
+		my $bytes = $data;
+		my $str = utf8::downgrade($bytes, 1) ? decode('UTF-8', $bytes, Encode::FB_QUIET) : undef;
+		if (defined $str && $bytes eq '')
+		{
+			# Already decoded, by Text::CSV_XS or with \uXXXX in a JSON log. An
+			# equal string that is not decoded yet must stay equal to it.
+			if (utf8::is_utf8($data)) {
+				$keep->{$data} = 1;
+			} else {
+				$copy = $str;
+			}
+		}
+	}
+
+	return $copy;
+}
+
+# Return the data of a JSON report with all UTF-8 strings decoded
+sub decode_report
+{
+	my $data = shift;
+
+	my %keep = ();
+	my $copy = &decode_strings($data, \%keep);
+	# A name that can not be decoded somewhere must be the same everywhere
+	$copy = &decode_strings($data, \%keep) if (%keep);
+
+	return $copy || $data;
+}
+
 sub dump_error_as_json
 {
 	my $perl_hash = { 'error_info' => \%error_info };
-
+	$perl_hash = &decode_report($perl_hash);
 
 	my $json = undef;
 	if (!$json_prettify) {
@@ -18305,6 +18421,7 @@ sub dump_as_json
 		$perl_hash->{query_history} = { 'days' => $query_history_ndays, 'seen' => \%seen };
 	}
 
+	$perl_hash = &decode_report($perl_hash);
 	my $json = undef;
 	if (!$json_prettify) {
 		$json = encode_json($perl_hash) || localdie ("Encode stats objects to JSON failed!\n");

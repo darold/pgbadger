@@ -5,7 +5,7 @@ use File::Temp qw(tempdir);
 # already loaded, only the peaks and the lowest and highest second of a minute.
 # The result must be the same as with all the counters.
 
-plan tests => 12;
+plan tests => 14;
 
 my $tmp = tempdir('pgbadger_month_XXXX', TMPDIR => 1, CLEANUP => 1);
 my $pid = 1000;
@@ -66,3 +66,17 @@ SKIP: {
 	is($json->{overall_stat}{$db}{peak}{'2026-07-06 10:00:02'}{query}, 8, 'JSON report has the same peak');
 	is(scalar keys %{$json->{per_minute_info}{$db}{20260706}{10}{'00'}{query}{second}}, 3, 'JSON report has all the seconds of a minute');
 }
+
+# Windows writes and reads the binary files in text mode. The order of the keys
+# is fixed because damaged files are loaded without an error in some orders.
+$out = "$tmp/crlf";
+mkdir $out;
+{
+	local ($ENV{PERL_HASH_SEED}, $ENV{PERL_PERTURB_KEYS}) = (0, 0);
+	local $ENV{PERLIO} = 'crlf';
+	$ret = `$cmd -I -O $out --start-monday $tmp/a.log 2>&1`;
+}
+is($?, 0, 'Incremental run in text mode');
+diag($ret) if $?;
+($week) = glob("$out/2026/week-*/index.html");
+like(slurp($week // ''), qr{8 queries/s at 2026-07-06 10:00:02}, 'Same peak in the weekly report in text mode');

@@ -11,7 +11,7 @@ open(my $fh, '<', 'pgbadger') or die "FATAL: can not open pgbadger, $!\n";
 my $src = do { local $/; <$fh> };
 close($fh);
 my $code = '';
-foreach my $s ('remove_alias', 'normalize_query') {
+foreach my $s ('remove_alias', 'remove_block_comments', 'normalize_query') {
 	$src =~ /(^sub $s\n\{.*?^\}\n)/ms or die "FATAL: function $s not found\n";
 	$code .= $1;
 }
@@ -37,6 +37,8 @@ my @tests = (
 	[0, "BEGIN; UPDATE t SET a = NULL WHERE b = NULL AND c =null", "update t set a = ? where b = ? and c = ?"],
 	[0, "  begin ;  ", "begin;"],
 	[0, "SELECT /* hint */ a FROM t /* \"Quoted\" 1 */ WHERE b = 2 -- comment 3\n AND c = 4", "select a from t where b = ? and c = ?"],
+	[0, "SELECT /* outer /* inner */ still comment */ a FROM t WHERE b = 1", "select a from t where b = ?"],
+	[0, "SELECT /* a /* b /* c */ d */ e */ f FROM t", "select f from t"],
 	[0, "SELECT 'it''s', E'a\\'b', 'c\\d' FROM t", "select ?, e?, ? from t"],
 	[0, "SELECT ESCPQUOTE, \"EscapeMe\" FROM t WHERE x = 'a\\'b'", "select \\', \"\\\" from t where x = ?"],
 	[0, "SELECT %%OBJNAME0%%, \"Real\" FROM t", "select \"Real\", \"Real\" from t"],
