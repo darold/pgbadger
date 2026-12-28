@@ -18315,7 +18315,7 @@ sub dump_as_binary
 # stays the same everywhere.
 sub decode_strings
 {
-	my ($data, $keep, $changed) = @_;
+	my ($data, $keep, $changed, $changed_keys) = @_;
 
 	# Iterative walk: a stack avoids one function call per node
 	my @stack = ($data);
@@ -18369,6 +18369,7 @@ sub decode_strings
 								$d->{$bytes} = $d->{$k};
 								delete $d->{$k};
 								$curkey = $bytes;
+								push @$changed_keys, [$d, $k, $bytes];
 							}
 						}
 					}
@@ -18396,10 +18397,11 @@ sub decode_strings
 }
 
 # Second pass, only needed when some byte strings had to be kept: restore them
-# where they were decoded before their name was seen as kept.
+# where they were decoded before their name was seen as kept. This makes the
+# result independent of the order in which hash keys are visited.
 sub fix_kept_strings
 {
-	my ($changed, $keep) = @_;
+	my ($changed, $changed_keys, $keep) = @_;
 
 	foreach my $ref (@$changed)
 	{
@@ -18407,6 +18409,14 @@ sub fix_kept_strings
 		next if (!defined $val || !utf8::is_utf8($val));
 		my $bytes = encode('UTF-8', $val);
 		$$ref = $bytes if ($keep->{$bytes});
+	}
+	foreach my $ck (@$changed_keys)
+	{
+		my ($d, $oldkey, $newkey) = @$ck;
+		next if (!$keep->{$oldkey});
+		next if (!exists $d->{$newkey} || exists $d->{$oldkey});
+		$d->{$oldkey} = $d->{$newkey};
+		delete $d->{$newkey};
 	}
 }
 
@@ -18421,8 +18431,9 @@ sub decode_report
 
 	my %keep = ();
 	my @changed = ();
-	&decode_strings($data, \%keep, \@changed);
-	&fix_kept_strings(\@changed, \%keep) if (%keep);
+	my @changed_keys = ();
+	&decode_strings($data, \%keep, \@changed, \@changed_keys);
+	&fix_kept_strings(\@changed, \@changed_keys, \%keep) if (%keep);
 
 	return $data;
 }
