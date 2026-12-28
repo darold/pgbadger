@@ -18281,10 +18281,81 @@ sub dump_as_binary
 	&write_binary_data($lfh) || localdie ("Couldn't save binary data to \"$current_out_file\"!\n");
 }
 
+# Log lines are read as bytes, except the fields of csvlog which are decoded by
+# Text::CSV_XS. The UTF-8 strings must be decoded too or their letters would be
+# encoded twice in the JSON output. The other reports need the original data, so
+# this returns a copy of the parts with such strings, or undef without any.
+sub decode_strings
+{
+	my ($data, $keep) = @_;
+
+	my $copy = undef;
+	if (ref($data) eq 'ARRAY')
+	{
+		foreach my $i (0 .. $#$data)
+		{
+			my $val = &decode_strings($data->[$i], $keep);
+			next if (!defined $val);
+			$copy ||= [ @$data ];
+			$copy->[$i] = $val;
+		}
+	}
+	elsif (ref($data) eq 'HASH')
+	{
+		foreach my $k (keys %$data)
+		{
+			my $val = &decode_strings($data->{$k}, $keep);
+			my $key = ($k =~ /[^\x00-\x7f]/) ? &decode_strings($k, $keep) : undef;
+			if (defined $key && exists $data->{$key})
+			{
+				# Never replace another name
+				$keep->{$k} = 1;
+				$key = undef;
+			}
+			next if (!defined $val && !defined $key);
+			$copy ||= { %$data };
+			delete $copy->{$k};
+			$copy->{defined $key ? $key : $k} = $val || $data->{$k};
+		}
+	}
+	elsif (defined $data && $data =~ /[^\x00-\x7f]/ && !$keep->{$data})
+	{
+		# FB_QUIET leaves in $bytes what is not UTF-8. A string with such bytes,
+		# in LATIN1 for example, is kept as it is.
+		my $bytes = $data;
+		my $str = utf8::downgrade($bytes, 1) ? decode('UTF-8', $bytes, Encode::FB_QUIET) : undef;
+		if (defined $str && $bytes eq '')
+		{
+			# Already decoded, by Text::CSV_XS or with \uXXXX in a JSON log. An
+			# equal string that is not decoded yet must stay equal to it.
+			if (utf8::is_utf8($data)) {
+				$keep->{$data} = 1;
+			} else {
+				$copy = $str;
+			}
+		}
+	}
+
+	return $copy;
+}
+
+# Return the data of a JSON report with all UTF-8 strings decoded
+sub decode_report
+{
+	my $data = shift;
+
+	my %keep = ();
+	my $copy = &decode_strings($data, \%keep);
+	# A name that can not be decoded somewhere must be the same everywhere
+	$copy = &decode_strings($data, \%keep) if (%keep);
+
+	return $copy || $data;
+}
+
 sub dump_error_as_json
 {
 	my $perl_hash = { 'error_info' => \%error_info };
-
+	$perl_hash = &decode_report($perl_hash);
 
 	my $json = undef;
 	if (!$json_prettify) {
@@ -18350,6 +18421,7 @@ sub dump_as_json
 		$perl_hash->{query_history} = { 'days' => $query_history_ndays, 'seen' => \%seen };
 	}
 
+	$perl_hash = &decode_report($perl_hash);
 	my $json = undef;
 	if (!$json_prettify) {
 		$json = encode_json($perl_hash) || localdie ("Encode stats objects to JSON failed!\n");
