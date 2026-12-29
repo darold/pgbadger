@@ -6891,6 +6891,8 @@ sub normalize_query
 	# Remove NULL parameters
 	$orig_query =~ s/=\s*null/= \?/gs if (index($orig_query, 'null') >= 0);
 
+	&reduce_numbers($orig_query) if ($anonymize);
+
 	# Remove numbers, hexadecimal numbers and bind parameters but not in
 	# identifiers between double quote.
 	if ($has_dquote && index($orig_query, '""') < 0 && index($orig_query, '%sqlident') < 0
@@ -7166,6 +7168,18 @@ sub anonymized_number
 	return $cache->{ $original };
 }
 
+# Replace the numbers written with an exponent, with underscores or in another
+# base, like 5e3, 5_000 or 0x5f, by a single digit so that no part of them is
+# left when the numbers are removed or anonymized
+sub reduce_numbers
+{
+	# Nothing to do without such a number
+	return if ($_[0] !~ /\d(?:\.?e|[_xob])/i);
+
+	# Non-ASCII letters are part of a name, they can be in bytes here
+	$_[0] =~ s/("[^"]*")|(?<![\w\$\x80-\x{10FFFF}])(?:0[xob][\da-f_]+|\d[\d_]*(?:\.?e[+-]?\d[\d_]*)?)(?!\w)/$1 \/\/ '0'/gei;
+}
+
 # Anonymize litteral in SQL queries by replacing parameters with fake values
 sub anonymize_query
 {
@@ -7196,6 +7210,7 @@ sub anonymize_query
 	$orig_query =~ s/\$EMPTYSTRING\$/''/gs;
 
 	# obfuscate numbers too if this is not parameter indices ($1 ...)
+	&reduce_numbers($orig_query);
 	$anonymization_cache = {};
 	$orig_query =~ s{([^\$])\b(\d+)\b}{ $1 . anonymized_number($1, $anonymization_cache) }xeg;
 
