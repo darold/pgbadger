@@ -461,7 +461,7 @@ my $curl_command = 'curl -k -s ';
 my $HIGHLIGHT_CACHE_MAX  = 33554432;
 my %highlight_cache      = ();
 my $highlight_cache_size = 0;
-my $sql_prettified = pgFormatter::Beautify->new('colorize' => 1, 'format' => 'html', 'uc_keywords' => 0);
+my $sql_prettified = undef;
 
 # Flag for logs using UTC, in this case we don't autodetect the timezone
 my $isUTC = 0;
@@ -18538,9 +18538,19 @@ sub highlight_code
 
 	# prettify SQL query
 	if (!$noprettify) {
-		$sql_prettified->query($code);
-		$sql_prettified->beautify();
-		$code = $sql_prettified->content();
+		$sql_prettified //= pgFormatter::Beautify->new('colorize' => 1, 'format' => 'html', 'uc_keywords' => 0);
+		# Show the query as it is if the formatter fails
+		$code = eval {
+			$sql_prettified->query($code);
+			$sql_prettified->beautify();
+			$sql_prettified->content();
+		} // $code;
+		if ($@)
+		{
+			&logmsg('DEBUG', "SQL formatter failed: $@");
+			# It can still hold parts of this query, use a new one for the next
+			$sql_prettified = undef;
+		}
 	}
 
 	if ($wide_char)
