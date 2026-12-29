@@ -2130,6 +2130,11 @@ if ( !$incremental && ($#given_log_files >= 0) )
 	# gen_database_report().
 	&save_multi_output_data();
 
+	# The data of databases without a report are in the JSON report of postgres
+	$DBLIST{$DBALL} ||= 'json' if ($report_per_database && grep { my $d = $_;
+		!&is_database($d, keys %DBLIST) && ($#dbname < 0 || grep(/^\Q$d\E$/i, @dbname))
+	} keys %{$overall_stat{nlines}});
+
 	# Do not fork a process to build a single report
 	my $nreports = scalar grep { $_ } keys %DBLIST;
 	foreach my $db (sort keys %DBLIST)
@@ -2726,6 +2731,7 @@ sub gen_database_report
 		($current_out_file, $extens) = &set_output_extension($outdir, $outfile, $extension, $db);
 
 		$extens = $dft_extens if ($current_out_file eq '-' && $dft_extens);
+		next if ($DBLIST{$db} eq 'json' && $extens ne 'json');
 
 		if ($report_per_database)
 		{
@@ -18525,6 +18531,7 @@ sub dump_error_as_json
 	$perl_hash = &decode_report($perl_hash);
 
 	my $json = undef;
+	&explode_json_data($perl_hash, $_[0]) if ($report_per_database);
 	if (!$json_prettify) {
 		$json = encode_json($perl_hash) || localdie ("Encode events objects to JSON failed!\n");
 	} else {
@@ -18590,6 +18597,7 @@ sub dump_as_json
 
 	$perl_hash = &decode_report($perl_hash);
 	my $json = undef;
+	&explode_json_data($perl_hash, $curdb) if ($report_per_database);
 	if (!$json_prettify) {
 		$json = encode_json($perl_hash) || localdie ("Encode stats objects to JSON failed!\n");
 	} else {
@@ -18600,6 +18608,59 @@ sub dump_as_json
 	revert_log_level_by_reference(\$json);
 
 	print $fh $json;
+}
+
+# With --explode, keep in the JSON report of a database what its HTML report
+# shows: the data of this database. The global information (checkpoints and
+# pgBouncer) is in the report of the postgres database, with the data of the
+# databases that have no report.
+sub explode_json_data
+{
+	my ($data, $curdb) = @_;
+
+	my $keep = sub {
+		my $h = shift;
+		return { map { $_ => $h->{$_} } grep { &is_database($_, $curdb)
+			|| ($curdb eq $DBALL && !$DBLIST{$_} && !&is_database($_, keys %DBLIST)) } keys %$h };
+	};
+
+	foreach my $k (grep { ref($data->{$_}) eq 'HASH' && $_ ne 'query_history' } keys %$data)
+	{
+		if ($k !~ /^pgb_(?!overall)|checkpoint/) {
+			$data->{$k} = &$keep($data->{$k});
+		} elsif ($curdb ne $DBALL) {
+			$data->{$k} = {};
+		}
+	}
+
+	# The totals are the ones of these databases
+	if (my $stat = $data->{overall_stat})
+	{
+		delete $stat->{nlines};
+		my @dbs = grep { ref($_) eq 'HASH' } values %$stat;
+		foreach my $total ('queries_number', 'errors_number')
+		{
+			$stat->{$total} = 0;
+			$stat->{$total} += $_->{$total} || 0 foreach (@dbs);
+		}
+		$stat->{nlines} = &$keep($overall_stat{nlines});
+	}
+}
+
+# Look if a name is in a list of databases. The same name can be in bytes or
+# decoded, this depends on the format of the log.
+sub is_database
+{
+	my ($name, @dbs) = @_;
+
+	foreach my $db (@dbs)
+	{
+		return 1 if ($name eq $db);
+		my @bytes = ($name, $db);
+		utf8::encode($_) foreach (grep { utf8::is_utf8($_) } @bytes);
+		return 1 if ($bytes[0] eq $bytes[1]);
+	}
+	return 0;
 }
 
 # Highlight SQL code
