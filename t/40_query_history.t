@@ -156,6 +156,16 @@ is(run($outE, '-E', $logE), 0, 'incremental reports per database');
 %labels = labels(slurp("$outE/crm/2025/03/05/index.html"));
 is($labels{'time-consuming-queries'}, 'new', 'query history per database');
 
+# The same with JSON and HTML reports built together
+my $outEJ = "$dir/outEJ";
+is(run($outEJ, '-E', '-o', 'out.html', '-o', 'out.json', $logE), 0, 'incremental HTML and JSON reports per database');
+%labels = labels(slurp("$outEJ/crm/2025/week-10/out.html"));
+is($labels{'time-consuming-queries'}, 'new', 'query history of the first database next to JSON');
+%labels = labels(slurp("$outEJ/shop/2025/week-10/out.html"));
+is($labels{'time-consuming-queries'}, '1/1 new', 'query history of the second database next to JSON');
+$json = decode_json(slurp("$outEJ/shop/2025/week-10/out.json"));
+is(join(' ', sort values %{$json->{query_history}{seen}}), '0 1', 'query history per database in JSON report');
+
 # Not outside of the incremental mode
 my $single = "$dir/single.html";
 is(system($^X, $pgbadger, '-q', '--pid-dir', $dir, '--prefix', $PREFIX, '-o', $single, $log), 0, 'report outside of incremental mode');

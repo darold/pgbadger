@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Path qw(make_path);
 use File::Spec;
 use File::Temp qw(tempdir);
 use JSON::XS;
@@ -103,6 +104,64 @@ foreach my $db ('shop', 'crm')
 		"JSON report of database $db is the same than alone");
 	is(slurp("$dir/multi_db/${db}_out.txt"), slurp("$dir/alone_db/${db}_out.txt"), "text report of database $db is the same than alone");
 }
+
+# In incremental mode the JSON report must be the same as alone, for all
+# databases and also when reports are built by child processes. Decoding the
+# letters for JSON must not change them in the text report.
+my $log3 = "$dir/\xc3\xa9t\xc3\xa9.log";
+open($in, '<', $log2) or die $!;
+open($out, '>', $log3) or die $!;
+while (my $l = <$in>) {
+	$l =~ s/ items/ caf\xc3\xa9/;
+	print $out $l;
+}
+close($in);
+close($out);
+
+sub run_incremental
+{
+	my ($name, $file, @args) = @_;
+
+	make_path("$dir/$name");
+	return system($^X, $pgbadger, '-q', '-I', '--tempdir', $dir, '--pid-dir', $dir, '--prefix', $PREFIX, '-O', "$dir/$name", @args, $file) >> 8;
+}
+
+foreach my $test (['ascii', $log2, 'items', '-E'], map { ['letters', $log3, "caf\xc3\xa9", @$_] } ([], ['-J', '2'], ['-E'], ['-E', '-J', '2']))
+{
+	my ($type, $file, $word, @mode) = @$test;
+	my $name = join('', 'incr', $type, @mode);
+	is(run_incremental("${name}_alone", $file, @mode, '-o', 'out.json'), 0, "incremental JSON report alone ($type @mode)");
+	is(run_incremental($name, $file, @mode, map { ('-o', "out.$_") } ('txt', 'html', 'json')), 0, "incremental reports in several formats ($type @mode)");
+	foreach my $db (grep(/-E/, @mode) ? ('shop/', 'crm/') : (''))
+	{
+		foreach my $period ('2025/01/01', '2025/week-01')
+		{
+			is_deeply(decode_json(slurp("$dir/$name/$db$period/out.json") || '{}'), decode_json(slurp("$dir/${name}_alone/$db$period/out.json")),
+				"JSON report $db$period is the same as alone ($type @mode)");
+			like(slurp("$dir/$name/$db$period/out.txt"), qr/$word/, "query in the text report $db$period ($type @mode)");
+		}
+	}
+}
+
+# Letters in the HTML report built after the JSON report
+is(run_incremental('letters', $log3, '--no-prettify', '-o', 'out.json', '-o', 'out.html'), 0, 'incremental JSON and HTML reports');
+foreach my $period ('2025/01/01', '2025/week-01')
+{
+	my $html = slurp("$dir/letters/$period/out.html");
+	like($html, qr/caf\xc3\xa9/, "letters in the HTML report $period");
+	unlike($html, qr/caf\xe9/, "no broken letters in the HTML report $period");
+	like($html, qr/\xc3\xa9t\xc3\xa9\.log/, "log file name in the HTML report $period");
+}
+
+# A file that can't be written must not prevent the others from being built
+make_path("$dir/blocked/crm/2025/01/01/out.json");
+open(my $stderr, '>&', \*STDERR) or die $!;
+open(STDERR, '>', File::Spec->devnull());
+is(run_incremental('blocked', $log3, '-E', '-o', 'out.html', '-o', 'out.json'), 1, 'exit code when a report can not be written');
+open(STDERR, '>&', $stderr) or die $!;
+ok(-s "$dir/blocked/$_", "$_ is built") foreach ('crm/2025/01/01/out.html', 'shop/2025/01/01/out.html', 'shop/2025/01/01/out.json');
+like(slurp("$dir/blocked/shop/2025/01/01/out.html"), qr/caf\xc3\xa9/, 'letters in the HTML report');
+
 my @left = glob("$dir/pgbadger_tmp_*.bin");
 is(scalar @left, 0, 'temporary binary file removed');
 
