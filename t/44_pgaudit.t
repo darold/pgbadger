@@ -57,6 +57,16 @@ close($cut);
 $out = `perl pgbadger -q -x txt -o - -p '$prefix' $tmp/cut.log`;
 like($out, qr/^Number of truncated entries: 1$/m, 'truncated entry');
 like($out, qr/^\tCREATE TABLE app\.account \($/m, 'truncated entry is reported');
+like(html_text("$tmp/cut.log"), qr/CREATE TABLE app\.account \(.*<\/html>\s*$/s, 'truncated entry in HTML');
+
+# The SQL formatter fails at the end of the first statement
+open(my $log, '>', "$tmp/function.log") or die $!;
+print $log "2026-12-26 17:07:04.955 EAT [58977]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,1,1,DDL,CREATE FUNCTION,FUNCTION,public.one(),CREATE FUNCTION one() RETURNS text LANGUAGE sql AS 'SELECT format(\$\$one\$\$)',<not logged>\n";
+print $log "2026-12-26 17:07:05.955 EAT [58977]: user=postgres,db=postgres,app=psql,client=[local] LOG:  AUDIT: SESSION,2,1,DDL,CREATE VIEW,VIEW,public.two,CREATE VIEW two AS SELECT format(\$\$two\$\$),<not logged>\n";
+close($log);
+$out = html_text("$tmp/function.log");
+like($out, qr/CREATE FUNCTION one\s*\(\)\s+RETURNS text\s+LANGUAGE sql\s+AS '\s*SELECT\s+format\(\$\$one\$\$\).*<\/html>\s*$/s, 'statement without semicolon in HTML');
+like($out, qr/CREATE VIEW two AS\s*\n\s*SELECT\s+format\(\$\$two\$\$\)/, 'next statement is formatted in HTML');
 
 # HTML report and options
 my $html = `perl pgbadger -q -x html -o - $logs{'stderr'}`;
@@ -96,3 +106,13 @@ $html = `perl pgbadger -q --audit-only -x html -o - -p '$prefix' $tmp/xss.log`;
 unlike($html, qr/<script>x/, 'names are escaped');
 
 done_testing();
+
+# HTML report without its tags, except for the last one
+sub html_text
+{
+	my $file = shift;
+
+	my $html = `perl pgbadger -q -x html -o - -p '$prefix' $file`;
+	$html =~ s/<(?!\/html>)[^>]*>//g;
+	return $html;
+}

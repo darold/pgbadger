@@ -94,4 +94,21 @@ close($in);
 ok(!exists $new->{overall_stat}{$_}, "old binary: no $_ entry") for ('prepare', 'bind', 'execute');
 is($new->{overall_stat}{postgres}{execute}, 3, 'old binary: execute per database kept');
 
+# The types of p1(int[]) were used in a regexp with the name and pgBadger
+# stopped reading the log at the DETAIL line.
+open($o, '>', $log) or die $!;
+print $o "2025-01-01 10:00:01.000 UTC [100]: [1-1] $p LOG:  duration: 2.500 ms  statement: EXECUTE p1('{7}');\n";
+print $o "2025-01-01 10:00:01.000 UTC [100]: [2-1] $p DETAIL:  prepare: PREPARE p1(int[]) AS SELECT \$1;\n";
+print $o "2025-01-01 10:00:02.000 UTC [100]: [3-1] $p LOG:  duration: 1.500 ms  statement: SELECT 42;\n";
+close($o);
+
+($ret, $f) = run('array.txt', '--prefix', $PREFIX, $log);
+is($ret, 0, 'text report with an array parameter');
+open($in, '<', $f) or die $!;
+my $txt = do { local $/; <$in> };
+close($in);
+like($txt, qr/^Number of queries: 2$/m, 'log read after the PREPARE detail');
+like($txt, qr/ - EXECUTE p1\('\{7\}'\);/, 'EXECUTE kept as logged');
+like($txt, qr/ - SELECT 42;/, 'next query found');
+
 done_testing();

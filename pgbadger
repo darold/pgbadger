@@ -243,7 +243,7 @@ sub spawn
 		return;
 	} elsif ($pid) {
 		$RUNNING_PIDS{$pid} = $pid;
-		return; # the parent
+		return $pid; # the parent
 	}
 	# the child -- go spawn
 	$< = $>;
@@ -380,8 +380,9 @@ my $audit_only              = 0;
 my $rebuild                 = 0;
 my $week_start_monday       = 0;
 my $query_history           = 30;
-my %query_history_seen      = ();
+my $query_history_seen      = {};
 my $query_history_ndays     = 0;
+my $query_history_cache     = undef;
 my $period_first_day        = '';
 my $period_bindir           = '';
 my $QUERY_INDEX_FILE        = 'queries.idx';
@@ -461,7 +462,7 @@ my $curl_command = 'curl -k -s ';
 my $HIGHLIGHT_CACHE_MAX  = 33554432;
 my %highlight_cache      = ();
 my $highlight_cache_size = 0;
-my $sql_prettified = pgFormatter::Beautify->new('colorize' => 1, 'format' => 'html', 'uc_keywords' => 0);
+my $sql_prettified = undef;
 
 # Flag for logs using UTC, in this case we don't autodetect the timezone
 my $isUTC = 0;
@@ -980,8 +981,10 @@ if ($current_out_file ne '-' && ($outdir || $incremental || $#outfiles < 1))
 	$current_out_file =~ s#//#/#g;
 }
 
-# Remove graph support if output is not html
-$graph = 0 unless ($extens eq 'html' or $extens eq 'binary' or $extens eq 'json');
+# Remove graph support if output is not html. With several output files, keep
+# it when one of them needs it.
+$graph = 0 unless ($extens eq 'html' or $extens eq 'binary' or $extens eq 'json'
+	or ($#outfiles > 0 and grep(/\.(bin|json|htm)/i, @outfiles)));
 $graph = 0 if ($nograph);
 
 # Set some default values
@@ -3492,7 +3495,13 @@ sub load_query_history
 {
 	my $curdb = shift;
 
-	%query_history_seen = ();
+	# Already read when the JSON report of this database was written
+	if ($query_history_cache && $query_history_cache->{$curdb}) {
+		($query_history_ndays, $query_history_seen) = @{delete $query_history_cache->{$curdb}};
+		return;
+	}
+
+	$query_history_seen = {};
 	$query_history_ndays = 0;
 	return if (!$incremental || !$query_history || !$period_first_day || !$period_bindir);
 
@@ -3515,8 +3524,9 @@ sub load_query_history
 			}
 			close($in);
 		}
-		$query_history_seen{$_}++ foreach (keys %day);
+		$query_history_seen->{$_}++ foreach (keys %day);
 	}
+	$query_history_cache->{$curdb} = [ $query_history_ndays, $query_history_seen ] if ($query_history_cache);
 }
 
 # Return the number of previous days a query was seen and the number of days
@@ -3529,7 +3539,7 @@ sub query_history_count
 	return () if (!$query_history_ndays || !defined $q);
 	$q = &normalize_query($q) if (!$normalized);
 
-	return ($query_history_seen{md5_hex($q)} || 0, $query_history_ndays);
+	return ($query_history_seen->{md5_hex($q)} || 0, $query_history_ndays);
 }
 
 # Badge showing the query history of a query of a top list in HTML reports
@@ -3829,8 +3839,8 @@ sub wait_report_processes
 # Build the reports of a period (day, week or month) from the binary files of
 # the given days (YYYY-MM-DD) stored in $bindir. With -j or -J reports are built in parallel:
 # there is a process per period or, when a report per database is requested
-# (--explode), the period is loaded only once and there is a process per
-# database. The caller must call wait_report_processes(1) after the last period.
+# (--explode), the period is loaded only once and there are one or two processes
+# per database. The caller must call wait_report_processes(1) after the last period.
 ####
 sub build_period_report
 {
@@ -3848,47 +3858,81 @@ sub build_period_report
 		&wait_report_processes($report_jobs);
 		spawn sub
 		{
-			&init_stats_vars();
-			&load_binary_days($bindir, @days);
-			foreach my $db (sort keys %DBLIST) {
-				&write_period_report($label, $rel_path, $uri, $db);
-			}
+			&write_all_reports($label, $rel_path, $uri, $bindir, @days);
 			return 0;
 		};
 		return;
 	}
 
+	&write_all_reports($label, $rel_path, $uri, $bindir, @days);
+}
+
+####
+# Load the statistics of a period and write its reports for all databases.
+####
+sub write_all_reports
+{
+	my ($label, $rel_path, $uri, $bindir, @days) = @_;
+
 	# First clear previous stored statistics
 	&init_stats_vars();
 	&load_binary_days($bindir, @days);
 
-	foreach my $db (sort keys %DBLIST)
+	# HTML and text reports change the statistics, also those of the other
+	# databases: write all JSON reports first.
+	my (@json, @others);
+	foreach my $file (@outfiles)
 	{
-		if ($report_jobs > 1)
-		{
-			&wait_report_processes($report_jobs);
-			spawn sub
-			{
-				&write_period_report($label, $rel_path, $uri, $db);
-				return 0;
-			};
-		}
-		else
-		{
-			&write_period_report($label, $rel_path, $uri, $db);
+		if ((&set_output_extension('', $file, ''))[1] eq 'json') {
+			push(@json, $file);
+		} else {
+			push(@others, $file);
 		}
 	}
-	&wait_report_processes(1) if ($report_jobs > 1);
+	my $use_children = ($report_jobs > 1 && $report_per_database);
+	my @passes = ([ @json, @others ]);
+	@passes = (\@json, \@others) if (@json && @others && ($log_has_nonascii || !$use_children));
+	# Do not read the query history again in the second pass
+	$query_history_cache = (@passes > 1 && !$use_children) ? {} : undef;
+
+	my $failed = 0;
+	foreach my $pass (0 .. $#passes)
+	{
+		# JSON reports decode non-ASCII strings in place, load them again
+		if ($pass > 0 && $log_has_nonascii && !$use_children)
+		{
+			&init_stats_vars();
+			&load_binary_days($bindir, @days);
+		}
+		my @files = @{$passes[$pass]};
+		foreach my $db (sort keys %DBLIST)
+		{
+			if ($use_children)
+			{
+				&reap_children() while (keys %RUNNING_PIDS >= $report_jobs);
+				my $pid = spawn sub { return &write_period_report($label, $rel_path, $uri, $db, @files) ? 1 : 0; };
+				$failed++ if (!$pid);
+			}
+			else
+			{
+				$failed += &write_period_report($label, $rel_path, $uri, $db, @files);
+			}
+		}
+	}
+	&wait_report_processes(1) if ($use_children);
+	localdie("FATAL: some $label reports are missing, see messages above.\n") if ($failed);
 }
 
 ####
-# Write the reports of a period for a database, in all output formats, using
-# the statistics currently in memory.
+# Write the reports of a period for a database into the given files, using the
+# statistics currently in memory. Returns the number of files that can't be
+# written.
 ####
 sub write_period_report
 {
-	my ($label, $rel_path, $uri, $db) = @_;
+	my ($label, $rel_path, $uri, $db, @files) = @_;
 
+	my $failed = 0;
 	my $destdir = $html_outdir || $outdir;
 
 	#next if ($#dbname >= 0 and !grep(/^$db$/i, @dbname));
@@ -3899,7 +3943,7 @@ sub write_period_report
 	$tmp_dir = $destdir if (!$report_per_database);
 
 	# Generate reports for each specified output format
-	foreach $outfile (@outfiles)
+	foreach $outfile (@files)
 	{
 		# Reports are already stored in a per-database subdirectory in
 		# incremental mode, do not prefix the file name with the database
@@ -3921,7 +3965,9 @@ sub write_period_report
 
 		$fh = new IO::File ">$path/$current_out_file";
 		if (not defined $fh) {
-			localdie("FATAL: can't write to $path/$current_out_file, $!\n");
+			&logmsg('FATAL', "can't write to $path/$current_out_file, $!");
+			$failed++;
+			next;
 		}
 		if (($extens eq 'text') || ($extens eq 'txt'))
 		{
@@ -3956,6 +4002,8 @@ sub write_period_report
 		}
 		$fh->close;
 	}
+
+	return $failed;
 }
 
 sub build_month_reports
@@ -4508,6 +4556,11 @@ sub process_file
 	# Used to rebuild json entries pretty-printed on multiple lines
 	my $json_entry = '';
 	my $json_depth = 0;
+	my $json_quote = '';
+	my $json_pretty = 0;
+	my $next_line = undef;
+	# Used to join the lines split by containerd, for each stream
+	my %cri_line = ();
 	my $is_syslog = 0;
 	$is_syslog = 1 if ($fmt =~ /syslog|logplex/);
 
@@ -4942,8 +4995,9 @@ sub process_file
 		}
 		# The end of line type does not change while parsing the file
 		my $eol_extra = &get_eol_length() - 1;
-		while (my $line = <$lfile>)
+		while (defined(my $line = $next_line // <$lfile>))
 		{
+			$next_line = undef;
 			$log_has_nonascii = 1 if (!$log_has_nonascii && $line =~ /[^\x00-\x7f]/);
 
 			# We received a signal
@@ -4951,8 +5005,56 @@ sub process_file
 
 			# Get current size/offset in the log file
 			my $line_start_offset = $current_offset;
+			# This entry starts after the end of our chunk of data
+			last if ($is_json_log && $json_depth == 0 && $stop_offset > 0 && $line_start_offset >= $stop_offset);
 			$cursize += length($line) + $eol_extra;
 			$current_offset += length($line) + $eol_extra;
+
+			# containerd adds a timestamp, the stream and a tag to each line and
+			# splits the long ones: P for a partial line, F for the last part.
+			if ($is_json_log && $json_depth == 0 && $line =~ s/^\d+-\d+-\d+T\S+ (std(?:out|err)) ([PF]) //)
+			{
+				my ($stream, $tag) = ($1, $2);
+				$line =~ s/\r?\n$//;
+				$cri_line{$stream} .= $line;
+				next if ($tag eq 'P' && !eof($lfile));
+				$line = delete($cri_line{$stream});
+			}
+
+			# Json arrays exported from Google Cloud Logging (CloudSQL,
+			# AlloyDB) are pretty-printed on multiple lines and log collectors
+			# can split long entries, rebuild each entry on a single line before
+			# parsing it. If the last quote of a line is escaped, the line was
+			# cut inside a string.
+			if ($is_json_log && ($json_depth > 0 || $line !~ /^\s*\{.*[^\\]"(?:\s*:\s*[\w.+-]+)?[\s\]\}]*\}\s*,?\s*$/))
+			{
+				$line =~ s/\r?\n$//;
+				# Array delimiters outside of an entry
+				next if ($json_depth == 0 && $line =~ /^[\s\[\]\},]*$/);
+				$json_pretty = ($line =~ /^[\s\[,]*\{\s*$/) if ($json_depth == 0);
+				# Other software can write between two parts of an entry
+				$line = '' if ($json_depth > 0 && $line =~ /\bINFO: /);
+				# Do not add a space inside a string split on two lines
+				$line =~ s/^\s+/ / if ($json_depth > 0 && $json_quote eq '');
+				$json_entry .= $line;
+				# Count braces outside of json strings. If a string continues on
+				# the next line, keep its quote and a backslash at the end of the
+				# line. Old Perl versions can't repeat a group more than 32766
+				# times, so the repetition is nested.
+				$line = $json_quote . $line;
+				$json_quote = ($line =~ s/"[^"\\]*+(?:(?:\\.[^"\\]*+){1,32765}+)*+("|\\?$)//g && $1 ne '"') ? '"' . $1 : '';
+				$json_depth += ($line =~ tr/{//) - ($line =~ tr/}//);
+				# A truncated entry ends where the next one starts: an object after
+				# a prefix without quotes, or one that does not follow a colon, a
+				# comma or a bracket like nested objects do. In a pretty-printed
+				# entry nested objects can start a line too.
+				next if ($json_depth > 0 && ($json_pretty || (defined($next_line = <$lfile>) && $next_line !~ /(?:^[^"]*|[^:,\[\s]\s*)\{\s*"[^"\\]+"\s*:/)));
+				$line = $json_entry;
+				$line =~ s/\},\s*$/}/;
+				$json_entry = '';
+				$json_depth = 0;
+				$json_quote = '';
+			}
 
 			# Skip INFO line generated by other software
 			next if ($line =~ /\bINFO: /);
@@ -4970,28 +5072,6 @@ sub process_file
 			chomp($line);
 			$nlines++;
 			next if (!$line);
-
-			# Json arrays exported from Google Cloud Logging (CloudSQL,
-			# AlloyDB) are pretty-printed on multiple lines, rebuild each
-			# entry on a single line before parsing it.
-			if ($is_json_log && ($json_depth > 0 || $line !~ /^\s*\{.*\}\s*,?\s*$/))
-			{
-				# This entry starts after the end of our chunk of data
-				last if ($json_depth == 0 && $stop_offset > 0 && $line_start_offset >= $stop_offset);
-				# Count braces outside of json strings
-				(my $tmp = $line) =~ s/"(?:[^"\\]|\\.)*"//g;
-				my $depth = $json_depth + ($tmp =~ tr/{//) - ($tmp =~ tr/}//);
-				# Array delimiters or line outside of an entry
-				next if ($json_depth == 0 && $depth <= 0);
-				$line =~ s/^\s+//;
-				$json_entry .= (($json_entry ne '') ? ' ' : '') . $line;
-				$json_depth = $depth;
-				next if ($json_depth > 0);
-				$line = $json_entry;
-				$line =~ s/,\s*$//;
-				$json_entry = '';
-				$json_depth = 0;
-			}
 
 			# PostgreSQL stderr output stored in the systemd journal or in a
 			# syslog file: remove the timestamp, host and identifier added to
@@ -18586,7 +18666,8 @@ sub dump_as_json
 		'pgb_per_minute_info' => \%pgb_per_minute_info,
 		'top_slowest' => \%top_slowest,
 		'nlines' => $nlines,
-		'log_files' => \@log_files,
+		# A copy, JSON decodes the names and this list is not loaded again
+		'log_files' => [ @log_files ],
 		'autovacuum_info' => \%autovacuum_info,
 		'autoanalyze_info' => \%autoanalyze_info,
 		'top_tempfile_info' => \%top_tempfile_info,
@@ -18595,7 +18676,7 @@ sub dump_as_json
 	# Only when there are pgAudit entries in the logs
 	$perl_hash->{audit_info} = \%audit_info if (!$disable_audit && grep { $audit_info{$_}{entries} } keys %audit_info);
 
-	$perl_hash = { 'audit_info' => \%audit_info, 'nlines' => $nlines, 'log_files' => \@log_files } if ($audit_only);
+	$perl_hash = { 'audit_info' => \%audit_info, 'nlines' => $nlines, 'log_files' => [ @log_files ] } if ($audit_only);
 
 	# Query history: on how many of the previous days with logs each
 	# normalized query was seen, the key is the MD5 of the normalized query
@@ -18605,7 +18686,7 @@ sub dump_as_json
 		my %seen = ();
 		foreach my $q (keys %{$normalyzed_info{$curdb}}) {
 			my $m = md5_hex($q);
-			$seen{$m} = $query_history_seen{$m} || 0;
+			$seen{$m} = $query_history_seen->{$m} || 0;
 		}
 		$perl_hash->{query_history} = { 'days' => $query_history_ndays, 'seen' => \%seen };
 	}
@@ -18699,9 +18780,19 @@ sub highlight_code
 
 	# prettify SQL query
 	if (!$noprettify) {
-		$sql_prettified->query($code);
-		$sql_prettified->beautify();
-		$code = $sql_prettified->content();
+		$sql_prettified //= pgFormatter::Beautify->new('colorize' => 1, 'format' => 'html', 'uc_keywords' => 0);
+		# Show the query as it is if the formatter fails
+		$code = eval {
+			$sql_prettified->query($code);
+			$sql_prettified->beautify();
+			$sql_prettified->content();
+		} // $code;
+		if ($@)
+		{
+			&logmsg('DEBUG', "SQL formatter failed: $@");
+			# It can still hold parts of this query, use a new one for the next
+			$sql_prettified = undef;
+		}
 	}
 	# Parts of the query are restored after the prettifying, only the tags
 	# added to colorize the query must be interpreted by the browser
@@ -20079,7 +20170,8 @@ sub parse_query
 			{
 				my $q_name = $1;
 				my $real_query = $3;
-				if ($cur_info{$t_pid}{query} =~ /\b$q_name\b/)
+				# Keep the query as logged when the types come with the name, p1(int[])
+				if ($q_name !~ /[\(\)\[\]]/ && $cur_info{$t_pid}{query} =~ /\b$q_name\b/)
 				{
 					$cur_info{$t_pid}{query} =~ s/EXECUTE\s+$q_name\s*\((.*)\)[;]*$//is;
 					$cur_info{$t_pid}{parameters} = $1;
