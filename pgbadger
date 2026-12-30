@@ -4897,7 +4897,7 @@ sub process_file
 					$prefix_vars{'t_appname'} = $row->[22] || '';
 					$prefix_vars{'t_appname'} =~ s/[<>]/'/g;
 					$prefix_vars{'t_client'}  = $row->[4] || '';
-					$prefix_vars{'t_client'}  =~ s/:.*//;
+					$prefix_vars{'t_client'}  =~ s/:\d+$//;
 					$prefix_vars{'t_client'} = _gethostbyaddr($prefix_vars{'t_client'}) if ($dns_resolv);
 					$prefix_vars{'t_host'}    = 'csv'; # this unused variable is used to store format information when log format is not syslog
 					$prefix_vars{'t_pid'}     = $row->[3];
@@ -5811,7 +5811,8 @@ sub parse_jsonlog_input
 	if ($str =~ m/"remote_host":\s*"(.*?)"(?:,"|\})/)
 	{
 		$infos{'t_client'}  = $1;
-		$infos{'t_client'}  =~ s/:.*//;
+		# PostgreSQL writes the port in remote_port, keep IPv6 addresses as they are
+		$infos{'t_client'}  =~ s/^([^:]*):\d+$/$1/;
 		$infos{'t_client'} = _gethostbyaddr($infos{'t_client'}) if ($dns_resolv);
 	}
 	$infos{'t_host'}    = 'jsonlog'; # this unused variable is used to store format information when log format is not syslog
@@ -5924,7 +5925,7 @@ sub parse_jsonazure_input
 	if ($str =~ m/"record_connection_from_s":\s*"(.*?)"(?:,\s*"|\})/)
 	{
 		$infos{'t_client'}  = $1;
-		$infos{'t_client'}  =~ s/:.*//;
+		$infos{'t_client'}  =~ s/:\d+$//;
 		$infos{'t_client'} = _gethostbyaddr($infos{'t_client'}) if ($dns_resolv && $infos{'t_client'} ne '[local]');
 	}
 	$infos{'t_host'}    = 'jsonlog'; # this unused variable is used to store format information when log format is not syslog
@@ -6174,7 +6175,7 @@ sub parse_jsoncnpg_input
 	if ($str =~ m/"connection_from":\s*"(.*?)"(?:,"|\})/)
 	{
 		$infos{'t_client'}  = $1;
-		$infos{'t_client'}  =~ s/:.*//;
+		$infos{'t_client'}  =~ s/:\d+$//;
 		$infos{'t_client'} = _gethostbyaddr($infos{'t_client'}) if ($dns_resolv);
 	}
 	$infos{'t_host'}    = 'jsonlog'; # this unused variable is used to store format information when log format is not syslog
